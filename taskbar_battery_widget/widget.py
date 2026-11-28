@@ -304,7 +304,9 @@ class TaskbarWidget(QWidget):
         self._child = taskbar_child.TaskbarChild(on_ready=self._child_ready.emit)
         self._child_ready.connect(self.update_position, Qt.ConnectionType.QueuedConnection)
         self._attach_parent = 0
-        self.destroyed.connect(self._child.destroy)
+        child = self._child
+        self.destroyed.connect(lambda *_: child.destroy())     # destroyed(QObject*) must not reach `wait`
+        self._stopped = False       # stop() / close(): a queued `_child_ready` must not re-attach
         self._clock = animation.clock()     # shared; runs only while something visible is animated
         self._clock.register(self, self._anim_demand)
         self._clock.tick.connect(self._on_anim_tick)
@@ -360,12 +362,14 @@ class TaskbarWidget(QWidget):
         self._menu = menu
 
     def start(self) -> None:
+        self._stopped = False
         self._timer.start()
         self._zguard.start()
         self._tb_watch.refresh()
         self.update_position()
 
     def stop(self) -> None:
+        self._stopped = True
         self._timer.stop()
         self._move_timer.stop()
         self._zguard.stop()
@@ -791,6 +795,8 @@ class TaskbarWidget(QWidget):
             self.update()
 
     def update_position(self) -> None:
+        if self._stopped:
+            return                          # e.g. a `_child_ready` queued before stop() / close()
         if self._dragging or self._press_global is not None:
             if not self._left_button_down():
                 self._cancel_drag()         # stuck drag: the release was lost
@@ -1002,6 +1008,7 @@ class TaskbarWidget(QWidget):
         self._clock.refresh()
 
     def closeEvent(self, e) -> None:
+        self._stopped = True
         self._hide_popup()
         self._timer.stop()
         self._move_timer.stop()
