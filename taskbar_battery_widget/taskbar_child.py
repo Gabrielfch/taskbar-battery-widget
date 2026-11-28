@@ -22,11 +22,14 @@ from ctypes import wintypes as wt
 
 WS_CHILD, WS_CLIPSIBLINGS = 0x40000000, 0x04000000
 WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_NOACTIVATE = 0x00080000, 0x20, 0x08000000
+WS_EX_NOPARENTNOTIFY = 0x4          # no synchronous WM_PARENTNOTIFY to the taskbar on create / destroy
 ULW_ALPHA = 0x2
 AC_SRC_OVER, AC_SRC_ALPHA = 0x0, 0x1
 SW_HIDE, SW_SHOWNA = 0, 8
 HWND_TOP = 0
-SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE, SWP_SHOWWINDOW = 0x1, 0x2, 0x10, 0x40
+SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SWP_HIDEWINDOW = 0x1, 0x2, 0x10, 0x40, 0x80
+SWP_ASYNCWINDOWPOS = 0x4000         # queued to the child's thread: never waits on it, keeps show / hide in order
+GW_CHILD = 5                        # GetWindow: the topmost child
 WM_APP_DESTROY = 0x8000 + 0x51
 DIB_RGB_COLORS = 0
 _CLASS_NAME = "TaskbarBatteryWidgetChild"
@@ -78,6 +81,8 @@ if sys.platform == "win32":
     _u32.SetWindowPos.argtypes = [wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
                                   wt.UINT]
     _u32.SetWindowPos.restype = wt.BOOL
+    _u32.GetWindow.argtypes = [wt.HWND, wt.UINT]
+    _u32.GetWindow.restype = wt.HWND
     _u32.ScreenToClient.argtypes = [wt.HWND, ctypes.POINTER(wt.POINT)]
     _u32.ScreenToClient.restype = wt.BOOL
     _u32.IsWindow.argtypes = [wt.HWND]
@@ -177,7 +182,8 @@ class _Worker:
 
     def _run(self) -> None:
         try:
-            hwnd = int(_u32.CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE, _CLASS_NAME,
+            hwnd = int(_u32.CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE
+                                            | WS_EX_NOPARENTNOTIFY, _CLASS_NAME,
                                             None, WS_CHILD | WS_CLIPSIBLINGS, 0, 0, 1, 1, wt.HWND(self.parent),
                                             None, _k32.GetModuleHandleW(None), None) or 0)
             with self._lock:
@@ -416,20 +422,26 @@ class TaskbarChild:
             self._pos = pos
         if not self._shown:
             _u32.SetWindowPos(wt.HWND(hwnd), wt.HWND(HWND_TOP), 0, 0, 0, 0,
-                              SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)
+                              SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS)
             self._shown = True
         self._failures = 0
         return True
 
     def raise_top(self) -> None:
         """Keep the child above the taskbar's own children (explorer may add or reorder some)."""
-        if self.hwnd and self._shown:
-            _u32.SetWindowPos(wt.HWND(self.hwnd), wt.HWND(HWND_TOP), 0, 0, 0, 0,
-                              SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+        hwnd = self.hwnd
+        if not hwnd or not self._shown:
+            return
+        if int(_u32.GetWindow(wt.HWND(self.parent), GW_CHILD) or 0) == hwnd:
+            return          # already above the taskbar's other children
+        _u32.SetWindowPos(wt.HWND(hwnd), wt.HWND(HWND_TOP), 0, 0, 0, 0,
+                          SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS)
 
     def hide(self) -> None:
         if self.hwnd and self._shown:
-            _u32.ShowWindowAsync(wt.HWND(self.hwnd), SW_HIDE)
+            # The same async SetWindowPos path as showing, so a hide queued after a show lands after it.
+            _u32.SetWindowPos(wt.HWND(self.hwnd), None, 0, 0, 0, 0,
+                              SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_HIDEWINDOW | SWP_ASYNCWINDOWPOS)
         self._shown = False
 
     @property

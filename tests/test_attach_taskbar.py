@@ -8,6 +8,7 @@ import threading
 import time
 
 import pytest
+import shiboken6
 from PySide6.QtGui import QGuiApplication, QImage
 
 from taskbar_battery_widget import taskbar as tb
@@ -164,6 +165,43 @@ def test_stop_and_close_destroy_the_child(env):
     assert wd2._child.destroyed >= 1
 
 
+def test_destroyed_signal_destroys_the_child_without_a_wait(qapp, tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(tc.TaskbarChild, "destroy", lambda self, wait=0.0: calls.append(wait) or True)
+    cfg = Config(tmp_path / "destroyed.json")
+    cfg.set("attach_to_taskbar", True)
+    wd = w.TaskbarWidget(cfg)
+    shiboken6.delete(wd)                # Qt sends destroyed(QObject*): the object must not arrive as `wait`
+    assert calls == [0.0]
+
+
+def test_ready_queued_before_stop_does_not_attach(env, qapp):
+    make, _state = env
+    child = FakeChild(ready=False)
+    wd, _ = make(child=child)
+    child.ready = True
+    wd._child_ready.emit()              # queued: runs only after stop()
+    wd.stop()
+    asked = len(child.requests)
+    qapp.processEvents()
+    assert wd._attach_parent == 0 and child.frames == [] and len(child.requests) == asked
+    child.ready = True                  # stop() destroyed it; a new one is ready
+    wd.start()                          # started again: attaches as usual
+    assert wd._attach_parent == TASKBAR_HWND
+
+
+def test_ready_queued_before_close_does_not_attach(env, qapp):
+    make, _state = env
+    child = FakeChild(ready=False)
+    wd, _ = make(child=child)
+    child.ready = True
+    wd._child_ready.emit()
+    wd.close()
+    asked = len(child.requests)
+    qapp.processEvents()
+    assert wd._attach_parent == 0 and child.frames == [] and len(child.requests) == asked
+
+
 def test_tucked_taskbar_keeps_the_child(env):
     make, state = env
     wd, _ = make()
@@ -258,12 +296,16 @@ class FakeWin32:
         self.create_ok = True
         self.post_ok = True
         self._next = 100
+        self.ex_styles = []
+        self.top_child = 0                 # what GetWindow(parent, GW_CHILD) answers
+        self.window_pos = []               # (hwnd, flags) per SetWindowPos call
 
     # user32
     def RegisterClassW(self, _wc):
         return 1
 
-    def CreateWindowExW(self, *_a):
+    def CreateWindowExW(self, ex_style, *_a):
+        self.ex_styles.append(ex_style)
         self.create_gate.wait(5)
         with self.lock:
             if not self.create_ok:
@@ -310,6 +352,13 @@ class FakeWin32:
             return 1
 
     def ShowWindowAsync(self, *_a):
+        return True
+
+    def GetWindow(self, _hwnd, _cmd):
+        return self.top_child
+
+    def SetWindowPos(self, hwnd, _after, _x, _y, _cx, _cy, flags):
+        self.window_pos.append((int(hwnd.value or 0), flags))
         return True
 
     # kernel32
@@ -425,4 +474,31 @@ def test_window_gone_with_explorer_is_dropped(win):
     win.windows.clear()                                 # explorer restarted: the taskbar and child are gone
     assert not child.ready_for(TASKBAR_HWND) and child.parent == 0
     assert child.retry_in == 0                          # not a failure: a new attempt may start at once
+    child.destroy(wait=2.0)
+
+
+def test_child_does_not_notify_the_taskbar_and_shows_hides_async(win):
+    child = tc.TaskbarChild()
+    child.request(TASKBAR_HWND)
+    assert _wait(lambda: child.ready_for(TASKBAR_HWND))
+    assert win.ex_styles[-1] & tc.WS_EX_NOPARENTNOTIFY
+    child._shown = True
+    child.hide()
+    hwnd, flags = win.window_pos[-1]
+    assert hwnd == child.hwnd and flags & tc.SWP_HIDEWINDOW and flags & tc.SWP_ASYNCWINDOWPOS
+    child.destroy(wait=2.0)
+
+
+def test_raise_top_skips_a_child_already_on_top(win):
+    child = tc.TaskbarChild()
+    child.request(TASKBAR_HWND)
+    assert _wait(lambda: child.ready_for(TASKBAR_HWND))
+    child._shown = True
+    win.top_child = child.hwnd
+    child.raise_top()
+    assert win.window_pos == []
+    win.top_child = 999                                 # explorer put one of its children above ours
+    child.raise_top()
+    hwnd, flags = win.window_pos[-1]
+    assert hwnd == child.hwnd and flags & tc.SWP_ASYNCWINDOWPOS and not flags & tc.SWP_HIDEWINDOW
     child.destroy(wait=2.0)
