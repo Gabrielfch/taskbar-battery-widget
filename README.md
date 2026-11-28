@@ -326,7 +326,8 @@ features *Unified Battery* (0x1004), *Battery Status* (0x1000), *Battery Voltage
 | Device | Status |
 | --- | --- |
 | Xbox controllers over Bluetooth | ✅ (see Bluetooth) |
-| Xbox controllers through the Xbox Wireless Adapter or any XInput pad (battery in 4 steps: 5 / 30 / 65 / 100 %) | 🟢 |
+| Xbox controllers through the Xbox Wireless Adapter (`045E:02FE`; battery in 4 steps: 5 / 30 / 65 / 100 %) | ✅ |
+| Other XInput pads (same 4 steps) | 🟢 |
 | Xbox controller on a USB cable (Windows reports no battery level) | ❌ |
 
 ### AULA
