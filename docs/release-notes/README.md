@@ -10,7 +10,8 @@ bump and notes are merged into `main`), waits for the workflow with `gh run watc
 branches already merged into `main`.
 
 1. Bump `__version__` in `taskbar_battery_widget/__init__.py` (the only place; the build derives everything else from it).
-2. Write `docs/release-notes/vX.Y.Z.md`, then commit.
+2. Write `docs/release-notes/vX.Y.Z.md` (keep the closing *Update*, *Verify your download* and *Downloads*
+   sections and the star request at the end, copied from the previous notes), then commit.
 3. `git tag vX.Y.Z` and `git push origin vX.Y.Z`.
 4. The workflow has two jobs. `build` (read-only permissions) checks that the tag matches `__version__`, runs the
    tests, builds the installer and portable exe with `packaging/build.ps1` and hands them over as a workflow
