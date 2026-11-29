@@ -7,6 +7,8 @@ notification area. Spec in `docs/spec.md`.
 
 **[Download the latest release](https://github.com/Gabrielfch/taskbar-battery-widget/releases/latest)**
 
+⭐ **If you like the project, please [give it a star](https://github.com/Gabrielfch/taskbar-battery-widget)**: it helps other people find it and keeps it growing.
+
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?logo=paypal&logoColor=white)](https://paypal.me/GabrielFChiarello)
 
 ## Download & install
@@ -83,6 +85,10 @@ BlackShark V2 Pro 2.4 GHz dongle; it is reported to reset when the dongle is unp
   page, pages open with a chevron, check boxes toggle in place and choice lists unfold below and stay open.
   Pages: *Sources* (*2.4 GHz and USB* — USB dongles and wired controllers — and *Bluetooth*, both on by
   default, plus the opt-in *Activate Razer dongles without Synapse*), *Alerts*, *Logs*, *Start with Windows*, *Personalization*, *Tutorial* and *What's new*.
+- Search settings: the field at the top of *Settings* finds any setting by its name, its options or its hint
+  (accents optional, and a few English keywords such as "dark" or "autohide"). Each result shows where the
+  setting lives; Enter or a click opens that page with the setting focused. Settings that don't apply right now
+  are left out. Arrow keys move through the results and Esc clears the search.
 - The panel has a fixed size, a fraction of the screen height (*Personalization ▸ Panel size*: compact, normal,
   large), and scrolls when the list or a page is longer.
 - Theme (*Settings ▸ Personalization ▸ Theme*): **Automatic** (default, follows Windows), **Light** or **Dark**. It
@@ -93,7 +99,12 @@ BlackShark V2 Pro 2.4 GHz dongle; it is reported to reset when the dongle is unp
   colours with automatic contrast correction), device icon styles (outline, filled, simple, retro pixel art,
   battery, none), pill style (**Classic**, **Soft**, **Transparent** — the default, no background, thin dividers
   between pills — or **Transparent compact**; low battery is then shown by the red value and a "!" and the critical
-  pulse fades the text), interface scale (90–130 %, also for the taskbar pills) and language.
+  pulse fades the text), interface scale (90–130 %, also for the taskbar pills) and language. The page is grouped
+  into *Taskbar pills* and *App*, and the colour and icon-style lists show a preview of each option.
+- Pill options (*Settings ▸ Personalization ▸ Taskbar pills*), applied at once: *Text weight* (regular,
+  semibold — the default — or bold), *Show the % sign*, *Show device names* (cut at 12 characters), *Show the
+  charge bar*, *Colour the text by level* (when off, only the bar and icon are coloured) and *Dividers between
+  devices* (Transparent style only). The defaults keep the usual look.
 - Aliases: the pencil on a device row renames it (Enter saves, Esc cancels, empty restores the original name).
   Aliases are stored by device, so logs and statistics keep their history.
 - First-run tutorial (six short illustrated steps; also in *Settings ▸ Tutorial*). Before installing an update,
@@ -108,6 +119,12 @@ BlackShark V2 Pro 2.4 GHz dongle; it is reported to reset when the dongle is unp
   - **Taskbar, right** (next to the tray, default) or **left** (needs centred Windows icons; otherwise the app
     warns and uses the right). Works with the taskbar on any edge; on vertical taskbars the pills go to the
     bottom end.
+  - **Auto-hide taskbar**: the pills follow an auto-hiding taskbar as soon as it moves (a read-only Windows
+    event on the taskbar windows; nothing is injected into Explorer).
+  - **Attach to the taskbar (experimental)** (off by default): the pills are drawn by a click-through window
+    inside the taskbar, so they slide in and out with an auto-hiding taskbar in the same frame. Hover, clicks,
+    the menu and dragging work as usual. It turns itself off when floating, over a fullscreen app with
+    *Visible in fullscreen* on, or if the taskbar window can't be used.
   - **Monitor**: primary or any other monitor, using that monitor's taskbar. A monitor without a taskbar shows
     the widget floating.
   - **Floating (draggable)**: drag it anywhere; it snaps to the nearest corner or edge and remembers its place
