@@ -353,7 +353,7 @@ features *Unified Battery* (0x1004), *Battery Status* (0x1000), *Battery Voltage
 | AULA F108 Pro — 2.4 GHz dongle (`05AC:024F`, `"F108Pro Dongle"`, battery %) | ✅ |
 | AULA F108 Pro — USB cable (`0C45:800A`, firmware reports no battery %) | ❌ |
 | AULA F75 — Compx "2.4G Wireless Receiver" (`3554:FA09`, battery %; asked for once at start-up and on wake, and pushed by the keyboard when the level changes, the cable is plugged in or out, or it returns to 2.4 GHz; shown as disconnected while it sleeps or is off 2.4 GHz; last level remembered across restarts) | ✅ |
-| Other keyboards on the same Compx receiver (`3554:FA09`; same push protocol assumed) | 🟢 |
+| Other keyboards on the same Compx receiver (`3554:FA09`; same pushes and battery query assumed; a keyboard that doesn't answer the query still works through its pushes) | 🟢 |
 | Redragon K618 — Bluetooth (battery % through Windows) | ✅ |
 | Redragon K618 — Compx 2.4 GHz receiver (`3554:FA09`) or USB cable (the keyboard sends no battery level and answers no battery query; Redragon's software shows none either) | ❌ |
 ### Areson mice (25A7)
@@ -429,8 +429,9 @@ It runs the tests, generates the icon, builds the onedir and onefile apps and th
 - Devices must expose their battery level through one of the supported methods above.
 
 ## Support the project
-Taskbar Battery Widget is free and open source. If it is useful to you and you want to support its
-development, you can make a donation via [PayPal](https://paypal.me/GabrielFChiarello). Reporting which
+Taskbar Battery Widget is free and open source. If you like it, a
+[star on GitHub](https://github.com/Gabrielfch/taskbar-battery-widget) helps other people find it. If you want to
+support its development, you can make a donation via [PayPal](https://paypal.me/GabrielFChiarello). Reporting which
 devices work (or don't) with the
 [Device report](https://github.com/Gabrielfch/taskbar-battery-widget/issues/new?template=device_report.yml)
 template helps just as much.
@@ -445,10 +446,19 @@ Protocol facts come from public documentation; this is an independent implementa
 - [Ashesh3/razer-device-control](https://github.com/Ashesh3/razer-device-control) (MIT): protocol notes for the BlackShark V2 Pro 2023 (`1532:0555`) `'PA'` framing.
 - [parsiya/f108-pro](https://github.com/parsiya/f108-pro), [deddroid/ak820-rs](https://github.com/deddroid/ak820-rs), [wsclx/ak820pro-modder](https://github.com/wsclx/ak820pro-modder) and [gha-projects/ak820-mac](https://github.com/gha-projects/ak820-mac) (MIT): protocol documentation for the 2.4 GHz keyboard receiver and wired USB interface.
 - [SDL](https://github.com/libsdl-org/SDL) (`SDL_hidapi_8bitdo.c`) and [8bitdo-ultimate2-linux](https://github.com/MiguelSanzBr/8bitdo-ultimate2-linux).
+- [qu1ncky/BatteryTray](https://github.com/qu1ncky/BatteryTray) (MIT): the battery query of the Compx 2.4 GHz keyboard receiver (`3554:FA09`).
+- [HeyOkay/HaloBattery](https://github.com/HeyOkay/HaloBattery) (MIT): protocol notes for the ATK NearLink mouse receiver (`373B:1216`).
+
+Code contributions, thank you!
+- [@Lucrilhas](https://github.com/Lucrilhas): AULA F108 Pro, 8BitDo and Razer BlackShark V2 Pro 2023 readers.
+- [@Slackpartistic](https://github.com/Slackpartistic): HyperX Cloud Flight 2, the Compx 2.4 GHz keyboard receiver
+  (AULA F75) and its battery query, and the ATK / VXE NearLink mouse reader.
+- [@Sooeeren](https://github.com/Sooeeren): settings search, pill options, the auto-hide taskbar follow and the
+  experimental attach mode.
 
 ## Disclaimer
 Not affiliated with, endorsed or sponsored by Logitech, Razer, Sony, Microsoft, AULA, 8BitDo, HyperX/HP, SteelSeries,
-Corsair, Audeze, Jabra, Lenovo or MCHOSE. Brand and product names are used only to indicate compatibility
+Corsair, Audeze, Jabra, Lenovo, MCHOSE, Redragon, ATK or VXE. Brand and product names are used only to indicate compatibility
 and belong to their respective owners.
 
 ## License
