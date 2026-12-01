@@ -352,7 +352,7 @@ features *Unified Battery* (0x1004), *Battery Status* (0x1000), *Battery Voltage
 | --- | --- |
 | AULA F108 Pro — 2.4 GHz dongle (`05AC:024F`, `"F108Pro Dongle"`, battery %) | ✅ |
 | AULA F108 Pro — USB cable (`0C45:800A`, firmware reports no battery %) | ❌ |
-| AULA F75 — Compx "2.4G Wireless Receiver" (`3554:FA09`, battery %; the keyboard pushes it when the level changes, the cable is plugged in or out, or it returns to 2.4 GHz; shown as disconnected while it sleeps or is off 2.4 GHz; last level remembered across restarts) | ✅ |
+| AULA F75 — Compx "2.4G Wireless Receiver" (`3554:FA09`, battery %; asked for once at start-up and on wake, and pushed by the keyboard when the level changes, the cable is plugged in or out, or it returns to 2.4 GHz; shown as disconnected while it sleeps or is off 2.4 GHz; last level remembered across restarts) | ✅ |
 | Other keyboards on the same Compx receiver (`3554:FA09`; same push protocol assumed) | 🟢 |
 | Redragon K618 — Bluetooth (battery % through Windows) | ✅ |
 | Redragon K618 — Compx 2.4 GHz receiver (`3554:FA09`) or USB cable (the keyboard sends no battery level and answers no battery query; Redragon's software shows none either) | ❌ |
