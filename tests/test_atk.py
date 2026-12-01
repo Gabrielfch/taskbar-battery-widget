@@ -156,3 +156,34 @@ def test_a_failing_handle_never_raises():
 def test_product_name_is_kept_when_it_names_the_mouse():
     out, _ = run([info(product="VXE R1")], {7: [REAL_LEVEL_68], 0x0F: [REAL_NOT_CHARGING]})
     assert out[0].name == "VXE R1"
+
+
+class SlowSilence(Handle):
+    """Like the real handle: read() blocks for its whole timeout when nothing arrives."""
+
+    def read(self, timeout_ms=0):
+        self.f.timeouts.append(timeout_ms)
+        time.sleep(timeout_ms / 1000)
+        return None
+
+
+def _silent_read(deadline_s):
+    f = Factory()
+    f.timeouts = []
+    t0 = time.monotonic()
+    out = atk.read([info()], time.monotonic() + deadline_s, None,
+                   handle_factory=lambda path, in_len=64: SlowSilence(f))
+    return out, f, time.monotonic() - t0
+
+
+def test_silence_waits_reply_wait_then_gives_up():
+    out, f, took = _silent_read(5.0)
+    assert len(out) == 1 and out[0].connected is False
+    assert atk.REPLY_WAIT_S - 0.05 <= took < atk.REPLY_WAIT_S + 0.5
+    assert f.timeouts and max(f.timeouts) <= 250             # each read is bounded
+
+
+def test_silence_never_waits_past_the_deadline():
+    out, f, took = _silent_read(0.3)                          # shorter than REPLY_WAIT_S
+    assert took < 0.3 + 0.3
+    assert sum(f.timeouts) <= 300 + 5
