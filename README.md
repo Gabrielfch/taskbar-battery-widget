@@ -361,6 +361,12 @@ features *Unified Battery* (0x1004), *Battery Status* (0x1000), *Battery Voltage
 | --- | --- |
 | Redragon M913 / M915RGB-WL, Rytaki Gamspeed V8 Pro — 2.4 GHz receiver (`25A7:FA07`, `25A7:FA08`; battery %, in steps of 10 %, charging; protocol taken from public documentation, untested on real hardware) | 🧪 |
 
+### ATK / VXE mice (373B)
+| Device | Status |
+| --- | --- |
+| VXE R1 NearLink — "NK mouse NANO dongle" (`373B:1216`; battery % and charging, two read-only queries; matches ATK's web configurator) | ✅ |
+| Other ATK-made mice on the same NearLink receiver (`373B:1216`, e.g. ATK X1S, A9 Plus NK; same protocol assumed) | 🟢 |
+
 ### 8BitDo (2DC8)
 | Device | Status |
 | --- | --- |
