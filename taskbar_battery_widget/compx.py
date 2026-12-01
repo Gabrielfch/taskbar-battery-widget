@@ -4,10 +4,8 @@ The receiver ships with the AULA F75 (and other keyboards built on the same Comp
 enumerates as product ``"2.4G Wireless Receiver"``. Its control collection is vendor usage page
 ``0xFF02``, usage ``0x0002``, 20-byte input/output reports, report id ``0x13`` only.
 
-The keyboard cannot be asked for its battery level through this receiver (the receiver rejects
-every report id but ``0x13``, which also carries lighting commands, so nothing is ever written).
-Instead it *pushes* a status report whenever its power state changes: when its level changes and when
-the charging cable is plugged in or out::
+The keyboard *pushes* a status report whenever its power state changes: when its level changes and
+when the charging cable is plugged in or out::
 
     13 0A 01 00 04 05 <pct> <flags> 00 .. 00 <sum>
 
@@ -19,7 +17,15 @@ falls asleep or leaves 2.4 GHz mode and 1 when it wakes or returns to 2.4 GHz (r
 a power report). The two "off" cases cannot be told apart, so both show the keyboard as disconnected with its
 last value; it counts as connected again on the next wake or level report.
 
-Because the reports are rare, one background thread per receiver keeps the collection open and
+It can also be asked: the battery query ``13 4A 01 00 .. 00 5E`` is answered with
+``13 4A 01 00 <xx> <pct> <ss> 00 .. <sum>`` (same checksum). Report id ``0x13`` also carries lighting
+commands, so this one fixed frame is the only thing ever written (``QUERY``, see ``_ListenOnly``).
+It is sent when a listener opens the receiver and when the keyboard reports waking up, so a level
+remembered from an earlier run is replaced by a live one at once instead of waiting for a push.
+A keyboard that doesn't answer it (asleep, or a firmware without the query) just keeps its pushes.
+Query format from the MIT-licensed qu1ncky/BatteryTray; confirmed on an AULA F75.
+
+Because the pushes are rare, one background thread per receiver keeps the collection open and
 remembers the last level; ``read()`` only reports it and never touches the device. The keyboard also
 pushes whenever its level changes by a percent. After a restart the last level is taken from the
 app's last-known cache (``last_known.json``, written by ``device_history``; read-only here) for up
@@ -51,6 +57,8 @@ REPORT_LEN = 20             # Win32 report length, report id included
 REPORT_ID = 0x13
 POWER_HEADER = bytes((0x13, 0x0A, 0x01, 0x00, 0x04, 0x05))
 STATE_HEADER = bytes((0x13, 0x0A, 0x01, 0x00, 0x04, 0x02))
+QUERY_HEADER = bytes((0x13, 0x4A, 0x01, 0x00))
+QUERY = QUERY_HEADER + bytes(REPORT_LEN - len(QUERY_HEADER) - 1) + bytes((0x5E,))
 
 DEFAULT_NAME = "2.4 GHz keyboard"
 REMEMBER_S = 7 * 86400.0    # a level saved by an earlier run is shown for at most this long
@@ -59,6 +67,7 @@ REMEMBER_S = 7 * 86400.0    # a level saved by an earlier run is shown for at mo
 ASLEEP_AS_DISCONNECTED = True
 LISTEN_POLL_MS = 1000       # how often a listener checks its stop flag
 RETRY_DELAY_S = 5.0         # pause before a failed listener may be started again
+QUERY_RETRY_S = 3.0         # an unanswered battery query is repeated once after this long
 # Reports this reader doesn't understand are written to app.log (at INFO, so no debug switch is
 # needed) to learn other keyboards' formats; only distinct ones, at most this many per listener.
 MAX_LOGGED_UNKNOWN = 30
@@ -92,6 +101,17 @@ def parse_power_report(buf: bytes | None) -> int | None:
     return int(pct)
 
 
+def parse_query_reply(buf: bytes | None) -> int | None:
+    """Battery percent from a ``13 4A 01 00`` answer to ``QUERY``, else None."""
+    b = _frame(buf, QUERY_HEADER)
+    if b is None:
+        return None
+    pct = b[5]
+    if not 1 <= pct <= 100:
+        return None
+    return int(pct)
+
+
 def _matches(info) -> bool:
     if getattr(info, "vid", 0) != COMPX_VID or getattr(info, "pid", 0) not in KEYBOARD_RECEIVER_PIDS:
         return False
@@ -111,7 +131,7 @@ def _display_name(product: str) -> str:
 
 
 class _ListenOnly:
-    """Wrapper that can only read: this reader never sends anything to the receiver."""
+    """Wrapper that can only read, plus send the one fixed battery query (nothing else)."""
 
     def __init__(self, h):
         self._h = h
@@ -121,6 +141,14 @@ class _ListenOnly:
 
     def write(self, data: bytes, timeout_ms: int = 500) -> bool:
         raise ValueError("write is not allowed")
+
+    def ask_battery(self, timeout_ms: int = 500) -> bool:
+        """Send QUERY (read-only battery request). Never raises."""
+        try:
+            return bool(self._h.write(QUERY, timeout_ms=timeout_ms))
+        except Exception:
+            log.debug("compx: battery query not sent", exc_info=True)
+            return False
 
 
 class _Listener:
@@ -135,7 +163,7 @@ class _Listener:
         self.pct: int | None = None
         self.awake: bool | None = None        # None until the keyboard reports sleep / wake
         self.updated: float | None = None     # epoch seconds of the last push
-        self.pushed = False                   # the keyboard pushed a level in this app run
+        self.pushed = False                   # a live level arrived in this app run (push or query reply)
         self.failed_at: float | None = None   # monotonic time the listener died
         self._unknown: set[bytes] = set()     # distinct unrecognized reports already logged
         self._thread = threading.Thread(target=self._run, name="compx-listener", daemon=True)
@@ -163,7 +191,13 @@ class _Listener:
                 h = _ListenOnly(raw)
                 self.opened = True
                 log.info("compx: listening on receiver %s", self.key or "?")
+                h.ask_battery()
+                # a keyboard that is just waking (or reconnecting) may miss the first query
+                retry_at: float | None = time.monotonic() + QUERY_RETRY_S
                 while not self._stop.is_set():
+                    if retry_at is not None and time.monotonic() >= retry_at:
+                        retry_at = None
+                        h.ask_battery()
                     r = h.read(timeout_ms=LISTEN_POLL_MS)
                     if r is None:
                         continue
@@ -172,10 +206,19 @@ class _Listener:
                         if awake != self.awake:
                             self.awake = awake
                             _notify()
+                        if awake:
+                            h.ask_battery()
+                            retry_at = time.monotonic() + QUERY_RETRY_S
+                        else:
+                            retry_at = None
                         continue
                     pct = parse_power_report(r)
+                    if pct is None:
+                        pct = parse_query_reply(r)
                     if pct is not None:
-                        changed = pct != self.pct or self.awake is not True
+                        retry_at = None
+                        # a first live level must refresh the UI even when it equals the recalled one
+                        changed = pct != self.pct or self.awake is not True or not self.pushed
                         self.pct, self.updated, self.awake = pct, time.time(), True
                         self.pushed = True
                         if changed:
