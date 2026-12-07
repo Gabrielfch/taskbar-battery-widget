@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 from . import aliases
 from . import animation
 from . import colors
+from . import halftone
 from . import custom_icons
 from . import i18n
 from . import icons
@@ -71,6 +72,7 @@ def apply_appearance(cfg) -> None:
     elif palette == "mono":
         palette = "classic"
     colors.set_palette(palette, cfg.get("custom_colors"))
+    halftone.reassert()
     i18n.apply_language_setting(cfg.get("language"))
     setter = getattr(icons, "set_icon_style", None)
     if setter is not None:
@@ -116,6 +118,17 @@ class TrayController(QObject):
         self._tray.messageClicked.connect(self._on_message_clicked)
         self._tray.setToolTip(tr("app_name"))
         self._update_icon()
+        halftone.subscribe(self._retone)
+
+    def _retone(self) -> None:
+        if self._panel is not None:
+            self._apply_panel_metrics()
+            self._panel.set_dark(self._ui_dark())
+            self._panel._apply_style()
+            self._panel._sig = None
+        self._update_icon()
+        self._refresh_panel()
+        self.ui_settings_changed.emit()
 
     @property
     def menu(self) -> QMenu:
@@ -292,7 +305,7 @@ class TrayController(QObject):
 
     def _apply_panel_metrics(self) -> None:
         if self._panel is not None:
-            self._panel.set_metrics(self._cfg.get("panel_size"), self._cfg.get("ui_scale"))
+            self._panel.set_metrics(self._cfg.get("panel_size"), halftone.scale(self._cfg.get("ui_scale")))
 
     def open_custom_icons(self) -> None:
         """Custom icons dialog: OK saves both maps and redraws; Cancel only removes orphan imports."""
@@ -580,7 +593,7 @@ class TrayController(QObject):
 
     def _ui_dark(self) -> bool:
         """Dark look of the panel and its Settings pages: the chosen theme, or the taskbar's when "auto"."""
-        theme = self._cfg.get("app_theme")
+        theme = "dark" if halftone.engaged() else self._cfg.get("app_theme")
         return self._dark if theme == "auto" else theme == "dark"
 
     def _set_app_theme(self, theme: str) -> None:

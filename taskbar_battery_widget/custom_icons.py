@@ -21,6 +21,7 @@ from pathlib import Path
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QImageReader, QPainter, QPixmap
 
+from . import halftone
 from .device_history import base_dir
 
 ALLOWED_EXT = (".png", ".jpg", ".jpeg", ".bmp", ".ico", ".gif", ".webp", ".svg")
@@ -703,6 +704,8 @@ def device_file(key: str) -> str | None:
 
 def file_for(kind: str, key: str) -> str | None:
     """Image file name to draw for a device (device > kind), or None for the built-in icon."""
+    if halftone.engaged():
+        return halftone.NAME
     return resolve(kind, key, _by_kind, _by_device)
 
 
@@ -730,6 +733,8 @@ def clear_cache() -> None:
 def usable(filename: str) -> bool:
     """Cheap check (one stat, no pixmap cached) that the file exists and decodes as an allowed image."""
     try:
+        if filename == halftone.NAME:
+            return True
         if not safe_name(filename):
             return False
         if is_animated(filename):
@@ -757,6 +762,8 @@ def usable(filename: str) -> bool:
 
 def pixmap_for(filename: str, size_px: int, dpr: float) -> QPixmap | None:
     try:
+        if filename == halftone.NAME:
+            return halftone.pixmap(size_px, dpr) if int(size_px) > 0 else None
         if not safe_name(filename):
             return None
         size_px = int(size_px)

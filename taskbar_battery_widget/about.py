@@ -1,6 +1,7 @@
 """'About' dialog and the update-check plumbing around it (Qt side; the logic lives in updater.py)."""
 from __future__ import annotations
 
+import functools
 import html
 import logging
 import platform
@@ -11,11 +12,12 @@ from pathlib import Path
 
 from PySide6 import __version__ as pyside_version
 from PySide6.QtCore import QObject, QTimer, QUrl, Qt, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QPalette
+from PySide6.QtGui import QColor, QCursor, QDesktopServices, QGuiApplication, QPalette
 from PySide6.QtWidgets import (QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
-                               QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QVBoxLayout, QWidget)
+                               QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QToolTip, QVBoxLayout,
+                               QWidget)
 
-from . import __version__, updater, whats_new
+from . import __version__, halftone, i18n, updater, whats_new
 from .dialogs import app_dialog_guard
 from .i18n import tr
 from .icons import make_tray_icon
@@ -93,6 +95,46 @@ def start_check(bridge: _Bridge) -> threading.Thread:
     return _spawn(work)
 
 
+class _Badge(QLabel):
+    """App icon in the About header (repainted when the icon set changes)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._hint = QTimer(self)
+        self._hint.setSingleShot(True)
+        self._hint.setInterval(3000)
+        self._hint.timeout.connect(self._show_hint)
+        self.refresh()
+        halftone.subscribe(self.refresh)
+        self.destroyed.connect(functools.partial(halftone.unsubscribe, self.refresh))
+
+    def refresh(self) -> None:
+        if halftone.engaged():
+            self.setPixmap(halftone.pixmap(96, self.devicePixelRatioF()))
+        else:
+            dark_bg = QGuiApplication.palette().window().color().lightness() < 128
+            self.setPixmap(make_tray_icon(80, dark_bg).pixmap(64, 64))
+        self.setFixedSize(self.pixmap().deviceIndependentSize().toSize())
+
+    def mousePressEvent(self, ev) -> None:
+        if ev.button() == Qt.MouseButton.LeftButton:
+            halftone.tap()
+        super().mousePressEvent(ev)
+
+    def enterEvent(self, ev) -> None:
+        self._hint.start()
+        super().enterEvent(ev)
+
+    def leaveEvent(self, ev) -> None:
+        self._hint.stop()
+        QToolTip.hideText()
+        super().leaveEvent(ev)
+
+    def _show_hint(self) -> None:
+        if self.underMouse():
+            QToolTip.showText(QCursor.pos(), halftone.note(i18n.get_language()), self)
+
+
 class AboutDialog(QDialog):
     quit_requested = Signal()
 
@@ -163,9 +205,7 @@ class AboutDialog(QDialog):
         root.setSpacing(10)
 
         head = QHBoxLayout()
-        self.icon_label = QLabel()
-        dark_bg = QGuiApplication.palette().window().color().lightness() < 128
-        self.icon_label.setPixmap(make_tray_icon(80, dark_bg).pixmap(64, 64))
+        self.icon_label = _Badge()
         self.icon_label.setAccessibleName(tr("app_name"))
         head.addWidget(self.icon_label, 0, Qt.AlignmentFlag.AlignTop)
         titles = QVBoxLayout()

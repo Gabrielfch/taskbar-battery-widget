@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QFrame, QHBoxLayout, QLa
 
 from . import animation, custom_icons, device_order, dialogs, i18n, taskbar
 from .config import PANEL_SIZE_FRACTION, UI_SCALES
+from .halftone import SCALE as _WIDE
 from .colors import DIM_ALPHA, IDLE_ALPHA, TASKBAR_BASE, band_color, section_header_color
 from .icons import (about_icon, close_icon, draw_kind_icon, get_icon_style, eye_icon, gear_icon, glyph_icon, moon_icon, pencil_icon,
                     power_icon, record_icon, trash_icon, refresh_icon, show_all_icon, sun_icon)
@@ -53,7 +54,7 @@ def _hex(c: QColor) -> str:
 def panel_dimensions(avail: QRect, size: str = "normal", scale_pct: int = 100) -> tuple[int, int]:
     """(width, height) in logical px of the panel for a screen whose available area is `avail`."""
     frac = PANEL_SIZE_FRACTION.get(size, PANEL_SIZE_FRACTION["normal"])
-    scale = (scale_pct if scale_pct in UI_SCALES else 100) / 100.0
+    scale = (scale_pct if scale_pct in UI_SCALES + (_WIDE,) else 100) / 100.0
     height = min(avail.height(), max(MIN_HEIGHT, round(avail.height() * frac)))
     base = max(MIN_WIDTH, min(height * WIDTH_PER_HEIGHT, avail.width() * MAX_WIDTH_FRACTION))
     width = min(round(base * scale), int(avail.width() * WIDTH_SCREEN_LIMIT))
@@ -369,7 +370,7 @@ class DevicePanel(QFrame):
     def set_metrics(self, size: str, scale_pct: int) -> None:
         """Apply config panel_size / ui_scale live: fonts, rows, buttons and the window are redone."""
         size = size if size in PANEL_SIZE_FRACTION else "normal"
-        scale_pct = int(scale_pct) if scale_pct in UI_SCALES else 100
+        scale_pct = int(scale_pct) if scale_pct in UI_SCALES + (_WIDE,) else 100
         if size == self._size and scale_pct == self._scale_pct:
             return
         self._size, self._scale_pct = size, scale_pct

@@ -756,6 +756,12 @@ def make_tray_icon(level: int | None, dark: bool, fill_color: QColor | None = No
 
     ``dark`` means the taskbar is dark, so strokes are light.
     """
+    from . import halftone
+    if halftone.engaged():
+        try:
+            return QIcon(halftone.pixmap(64))
+        except Exception:  # noqa: BLE001 - fall back to the battery glyph
+            pass
     size = 64
     pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
