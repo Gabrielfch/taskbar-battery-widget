@@ -279,8 +279,10 @@ def set_app_identity(app) -> None:
     """Own taskbar identity and icon for the app's windows (statistics, About): without them Windows
     groups the windows under python.exe / shows a generic icon."""
     try:
+        from . import halftone
         from .icons import make_tray_icon
         app.setWindowIcon(make_tray_icon(80, True))
+        halftone.subscribe(lambda: app.setWindowIcon(make_tray_icon(80, True)))
     except Exception:  # noqa: BLE001 - cosmetic
         log.debug("could not set the window icon", exc_info=True)
     if os.name == "nt":

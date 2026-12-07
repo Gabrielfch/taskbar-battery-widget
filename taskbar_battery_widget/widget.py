@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QMenu, QWidget
 
 from . import animation
 from . import custom_icons
+from . import halftone
 from . import taskbar
 from . import taskbar_child
 from .colors import (TASKBAR_BASE, band_color, battery_color, ensure_contrast, pill_tint, row_style, separator_color,
@@ -353,8 +354,8 @@ class TaskbarWidget(QWidget):
     def _pill_dark(self) -> bool:
         """Dark look of the pills: they sit on the taskbar, so they follow it; a floating widget (no taskbar
         behind it) follows the app theme when the user picked "light" or "dark"."""
-        theme = self._cfg_get("app_theme", "auto")
-        if self._floating and theme in ("light", "dark"):
+        theme = "dark" if halftone.engaged() else self._cfg_get("app_theme", "auto")
+        if halftone.engaged() or self._floating and theme in ("light", "dark"):
             return theme == "dark"
         return not self._light
 
@@ -525,8 +526,8 @@ class TaskbarWidget(QWidget):
 
     def _ui_pct(self) -> int:
         """Config ui_scale (90 / 100 / 115 / 130); anything else counts as 100."""
-        v = self._cfg_get("ui_scale", 100)
-        return v if isinstance(v, int) and not isinstance(v, bool) and v in UI_SCALES else 100
+        v = halftone.scale(self._cfg_get("ui_scale", 100))
+        return v if isinstance(v, int) and not isinstance(v, bool) and v in UI_SCALES + (halftone.SCALE,) else 100
 
     @staticmethod
     def scaled_pill_h(base: int, pct: int, bar_thickness: float | None = None) -> int:
@@ -540,7 +541,7 @@ class TaskbarWidget(QWidget):
 
     def pill_style(self) -> str:
         """Configured pill look (classic | soft | transparent | compact); anything else counts as transparent."""
-        v = self._cfg_get("pill_style", "transparent")
+        v = "soft" if halftone.engaged() else self._cfg_get("pill_style", "transparent")
         return v if isinstance(v, str) and v in PILL_STYLES else "transparent"
 
     def _backless(self) -> bool:
