@@ -1,3 +1,4 @@
+import logging
 import sys
 import threading
 import time
@@ -400,10 +401,53 @@ def test_flight_and_models_together():
 
 
 def test_kingston_and_alpha_pin_exact_usage():
-    for inf in (minfo(0x0951, 0x1718, 0xFF01, 1, 64, 62), minfo(0x0951, 0x1718, 0xFF00, 2, 64, 62),
-                minfo(0x03F0, 0x098D, 0xFFA0, 1, 31, 31), minfo(0x03F0, 0x098D, 0xFF00, 5, 31, 31)):
+    for inf in (minfo(0x0951, 0x1718, 0xFF01, 1, 64, 62),
+                minfo(0x0951, 0x1718, 0xFF00, 2, 64, 62),
+                minfo(0x0951, 0x1718, 0xFF00, 1, 64, 61)):
         out, h = mrun(cloud2_reply, [inf])
         assert out == [] and h.sent == []
+    for inf in (minfo(0x03F0, 0x098D, 0x000C, 1, 31, 31),
+                minfo(0x03F0, 0x098D, 0xFF00, 1, 31, 30)):
+        out, h = mrun(alpha_reply, [inf])
+        assert out == [] and h.sent == []
+
+
+def test_alpha_fallback_vendor_collection_reads():
+    fallback = minfo(0x03F0, 0x098D, 0xFFC0, 1, 64, 64, "f")
+    out, h = mrun(alpha_reply, [fallback])
+    assert h.sent and all(len(s) == 64 for s in h.sent)
+    d, = out
+    assert d.id == "hyperx:098d" and d.battery == 64 and d.connected
+
+
+def test_alpha_exact_collection_opened_before_fallback():
+    opened = []
+    h = ScriptHandle(alpha_reply)
+
+    def factory(path, in_len=0):
+        opened.append(path)
+        return h
+    exact = minfo(0x03F0, 0x098D, 0xFF00, 1, 31, 31, "b")
+    fallback = minfo(0x03F0, 0x098D, 0xFFC0, 1, 64, 64, "a")
+    out = hx.read_hyperx([fallback, exact], time.monotonic() + 1, None,
+                         handle_factory=factory, beta=True)
+    assert opened == ["b"] and len(out) == 1 and out[0].battery == 64
+
+
+def test_unread_known_model_logged_once(caplog):
+    hx._diag_logged.clear()
+    caplog.set_level(logging.INFO, logger=hx.log.name)
+    for _ in range(2):
+        out, _ = mrun(lambda r: None, [ALPHA], budget=0.4)
+        assert out == []
+    msgs = [r.getMessage() for r in caplog.records
+            if r.getMessage().startswith("hyperx: 03f0:098d not read")]
+    assert len(msgs) == 1
+    hx._diag_logged.clear()
+    caplog.clear()
+    hx.read_hyperx([ALPHA], time.monotonic() + 0.4, None, beta=False,
+                   handle_factory=lambda p, in_len=0: ScriptHandle(lambda r: None))
+    assert not any("not read" in r.getMessage() for r in caplog.records)
 
 
 def test_beta_models_flagged_and_skipped_without_beta():
@@ -424,3 +468,12 @@ def test_beta_models_flagged_and_skipped_without_beta():
     for stable in (HP2, ALPHA2):                # stable models are always read
         hx.read_hyperx([stable], time.monotonic() + 1, None, handle_factory=rec)
     assert len(opened) == 2
+
+
+def test_silent_fallback_collection_does_not_eat_the_budget():
+    handles = {"a": ScriptHandle(lambda r: None), "b": ScriptHandle(alpha_reply)}
+    infos = [minfo(0x03F0, 0x098D, 0xFFC0, 1, 64, 64, "a"),
+             minfo(0x03F0, 0x098D, 0xFFC1, 1, 64, 64, "b")]
+    out = hx.read_hyperx(infos, time.monotonic() + 1.2, None,
+                         handle_factory=lambda p, in_len=0: handles[p], beta=True)
+    assert handles["a"].sent and len(out) == 1 and out[0].battery == 64
