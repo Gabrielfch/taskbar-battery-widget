@@ -18,11 +18,11 @@ Ordered by delivery sequence (dependencies first, small wins early, largest/risk
 | 10 ✅ | Stacked layout (one device per row) for floating corner positions | #9 | M | 9 | 1.12.0 |
 | 11 ✅ | Opt-in *Activate Razer dongles without Synapse* (`razer_dongle_wake`): one volatile `0x02/0xE1` frame per USB session for the BlackShark V2 Pro dongle; plus a one-time tray notice (`razer_wake_hint_shown`) when the dongle is silent and the option is off | PR #3 | S | 7 | 1.14.0 |
 | 12 | Confirm the BlackShark V2 Pro (0555) on real hardware without Synapse with the reporter of issue #2 (activation option + one-time notice) — **urgency: medium** | issue #2 | S | 11 | after 1.14.0 |
-| 13 | Review the machine translations of the new strings (PT, FR, RU, ZH, JA): pill styles, stacking, device order, Razer activation — **urgency: low** | — | S | — | — |
-| 14 | Logitech HID++ scan: read the short report before waiting on the long one, so empty receiver slots don't wait ~20 ms each (~150 ms per scan, discussion #6) — **urgency: low** | discussion #6 | S | — | — |
-| 15 | Replace the deprecated `QDragMoveEvent` constructor in the device-order test (warning only) — **urgency: very low** | — | S | — | — |
-| 16 | Logitech wired + receiver: once `unit_links` knows a unit, drop the stale wired-only entry (seen before the receiver link was learned) from *Known devices* automatically, carrying its alias/icon if the receiver entry has none (G915 X LS, issue #9) — **urgency: low** | issue #9 | S–M | — | — |
-| 17 | Switch for beta readers in *Settings ▸ Sources* (today only `"beta_readers": true` in `config.json`) — **urgency: medium** (testers of beta readers need it) | issue #9 | S | — | — |
+| 13 ✅ | Review the machine translations of the new strings (PT, FR, RU, ZH, JA): pill styles, stacking, device order, Razer activation — **urgency: low** | — | S | — | 1.19.0 |
+| 14 ✅ | Logitech HID++ scan: read the short report before waiting on the long one, so empty receiver slots don't wait ~20 ms each (~150 ms per scan, discussion #6) — **urgency: low** | discussion #6 | S | — | 1.19.0 |
+| 15 ✅ | Replace the deprecated `QDragMoveEvent` constructor in the device-order test (warning only) — **urgency: very low** | — | S | — | 1.19.0 |
+| 16 ✅ | Logitech wired + receiver: once `unit_links` knows a unit, drop the stale wired-only entry (seen before the receiver link was learned) from *Known devices* automatically, carrying its alias/icon if the receiver entry has none (G915 X LS, issue #9) — **urgency: low** | issue #9 | S–M | — | 1.19.0 |
+| 17 ✅ | Switch for beta readers in *Settings ▸ Sources* (today only `"beta_readers": true` in `config.json`) — **urgency: medium** (testers of beta readers need it) | issue #9 | S | — | 1.19.0 |
 
 ---
 
