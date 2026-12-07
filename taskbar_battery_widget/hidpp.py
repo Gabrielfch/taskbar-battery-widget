@@ -736,8 +736,10 @@ def merge_same_unit(devices: list[Device]) -> list[Device]:
 
 def scan_logitech(infos, handle_factory=None, cancel: threading.Event | None = None) -> list[Device]:
     """Query every HID++ interface in `infos`. Never raises; failing/overrunning groups are skipped."""
+    global _absorbed_ids
     groups = find_hidpp_groups(infos)
     if not groups:
+        _absorbed_ids = {}              # nothing merged by this scan: never replay an older merge
         return []
     cancel = cancel or threading.Event()
     counts: dict[tuple, int] = {}

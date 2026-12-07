@@ -1,4 +1,6 @@
 """UI review fixes: radio off, row layout, a11y, known eyes, tray toggling, ui-only signals, beta filter."""
+import time
+
 import pytest
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
@@ -340,3 +342,21 @@ def test_full_device_list_drops_beta_when_off(tmp_path, monkeypatch):
     out = app_mod.full_device_list(history, [mouse], cfg, 3000.0)
     assert {d.id for d in out} == {"usb:1", visibility_key("sony:1")}
     app_mod._BETA_KEYS.clear()
+
+
+def test_beta_filter_survives_a_restart(tmp_path, monkeypatch):
+    monkeypatch.setattr(wireless, "is_beta_device", lambda d: str(d.id).startswith("sony:"))
+    app_mod._BETA_KEYS.clear()
+    cfg = Config(tmp_path / "c.json")
+    cfg.set("beta_readers", True)
+    history = DeviceHistory(tmp_path)
+    mouse = dev("usb:1", "Mouse", link="usb")
+    app_mod.full_device_list(history, [dev("sony:1", "DS4", link="usb"), mouse], cfg, time.time())
+    history.close()
+    app_mod._BETA_KEYS.clear()                  # restart: the in-memory set is gone
+    cfg.set("beta_readers", False)
+    reloaded = DeviceHistory(tmp_path)
+    assert reloaded.is_beta(visibility_key("sony:1")) and not reloaded.is_beta(visibility_key("usb:1"))
+    out = app_mod.full_device_list(reloaded, [mouse], cfg, time.time())
+    assert [d.id for d in out] == ["usb:1"]
+    reloaded.close()

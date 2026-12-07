@@ -333,3 +333,13 @@ def test_absorbed_map_names_the_receiver_entry():
     usb, fac = _kb_only("usb")
     hidpp.scan_logitech(usb, fac)
     assert hidpp.take_absorbed_map() == {"logi:c33e:ff": "logi:c547:01"}
+
+
+def test_scan_without_groups_clears_the_absorbed_map():
+    rx, fac = _kb_only("rx")
+    hidpp.scan_logitech(rx, fac)
+    usb, fac = _kb_only("usb")
+    hidpp.scan_logitech(usb, fac)
+    assert hidpp.take_absorbed_map()
+    assert hidpp.scan_logitech([], fac) == []
+    assert hidpp.take_absorbed_map() == {} and hidpp.take_absorbed_ids() == frozenset()

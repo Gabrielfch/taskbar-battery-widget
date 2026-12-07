@@ -131,6 +131,7 @@ def _valid_entry(v, now: float | None = None) -> dict | None:
             "ts": float(ts) if ts is not None else None,
             "disc": float(disc) if disc is not None else None,
             "seen": float(seen) if seen is not None else (float(ts) if ts is not None else 0.0),
+            **({"beta": True} if v.get("beta") is True else {}),
         }
     except Exception:                       # hostile file: never let it stop the app
         return None
@@ -234,6 +235,17 @@ class DeviceHistory:
 
     def knows(self, key: str) -> bool:
         return isinstance(key, str) and key in self._known
+
+    def mark_beta(self, key: str) -> None:
+        """Remember that `key` only comes from a beta reader, so the flag survives a restart."""
+        ent = self._known.get(key) if isinstance(key, str) else None
+        if ent is not None and ent.get("beta") is not True:
+            ent["beta"] = True
+            self._dirty = True
+
+    def is_beta(self, key: str) -> bool:
+        ent = self._known.get(key) if isinstance(key, str) else None
+        return bool(ent and ent.get("beta") is True)
 
     def forget(self, key: str) -> bool:
         """Drop a known device (and its session state) and write the file now. False if it was not known."""

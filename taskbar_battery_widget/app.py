@@ -164,8 +164,14 @@ def full_device_list(history, devices, cfg, now: float) -> list:
             _BETA_KEYS.add(visibility_key(d.id))
     out = history.update(devices, now, show_disconnected=True, hidden=(),
                          threshold=int(cfg.get("low_threshold")))
+    mark = getattr(history, "mark_beta", None)
+    if mark is not None:                # persisted in last_known, so the filter also works after a restart
+        for k in _BETA_KEYS:
+            mark(k)
+    is_beta = getattr(history, "is_beta", lambda _k: False)
     if not cfg.get("beta_readers"):     # last_known must not bring beta devices back as Known
-        out = [d for d in out if visibility_key(d.id) not in _BETA_KEYS and not wireless.is_beta_device(d)]
+        out = [d for d in out if visibility_key(d.id) not in _BETA_KEYS and not is_beta(visibility_key(d.id))
+               and not wireless.is_beta_device(d)]
     return out
 
 
