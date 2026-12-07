@@ -231,9 +231,11 @@ def test_drop_indicator_line_is_shown_and_cleared(qapp, tmp_path):
     row = next(r for r in p.findChildren(w.QWidget) if getattr(r, "key", None) == K("b") and r.objectName() == "row")
     md = QMimeData()
     md.setData(ROW_MIME, K("a").encode())
-    from PySide6.QtGui import QDragMoveEvent
-    ev = QDragMoveEvent(QPointF(10, row.height() - 2).toPoint(), Qt.DropAction.MoveAction, md,
-                        Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+    # Every QDragMoveEvent constructor is deprecated in PySide6; the handler only needs the
+    # QDropEvent API (mime data, position, accept), so a DragMove-typed QDropEvent stands in.
+    from PySide6.QtCore import QEvent
+    ev = QDropEvent(QPointF(10, row.height() - 2), Qt.DropAction.MoveAction, md,
+                    Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QEvent.Type.DragMove)
     row.dragMoveEvent(ev)
     assert row._edge == "bottom" and ev.isAccepted()
     row.dragLeaveEvent(None)
