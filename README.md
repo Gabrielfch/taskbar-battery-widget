@@ -54,7 +54,7 @@ touch firmware. The only exception is opt-in and off by default: *Settings > Sou
 without Synapse* sends Razer's own activation command (the one Synapse sends; at most once per plug-in) to the
 BlackShark V2 Pro 2.4 GHz dongle; it is reported to reset when the dongle is unplugged (see
 [reader contract](docs/reader-contract.md)). Most readers are on by default but are not yet confirmed on real hardware (🟢). Beta readers
-(🧪) are **disabled by default** and only run when `beta_readers` is enabled (see [Configuration](#configuration)).
+(🧪) are **disabled by default** and only run when you turn on *Settings > Sources > Beta readers* (see [Configuration](#configuration)).
 
 ## Features
 - One pill per device (kind icon + `NN%`), live updates, follows the light/dark taskbar theme.
@@ -225,14 +225,14 @@ Your name here — help review a language!
 ## Compatibility
 
 Legend: ✅ verified on real hardware · 🟢 implemented from public protocol notes, on by default, not yet tested
-on real hardware · 🧪 beta reader, **off by default**: runs only when `"beta_readers": true` is set in the
-advanced configuration (see [Configuration](#configuration)) · ❌ not supported.
+on real hardware · 🧪 beta reader, **off by default**: runs only when *Settings > Sources > Beta readers* is on (or
+`"beta_readers": true` in `config.json`; see [Configuration](#configuration)) · ❌ not supported.
 
 > **Most readers have not been tested on real hardware.** Those marked 🟢 are implemented from public protocol
 > documentation and are on by default. Only the ✅ rows have been verified on a real device.
 >
-> **Beta readers** (🧪) are off by default. They run only when `"beta_readers": true` is set in the advanced
-> configuration. They are: Logitech PRO X 2 / PRO X 3 / G522 LIGHTSPEED headsets; Corsair Void Wireless V2,
+> **Beta readers** (🧪) are off by default. They run only when *Settings > Sources > Beta readers* is turned on (advanced alternative:
+> `"beta_readers": true` in `config.json`). They are: Logitech PRO X 2 / PRO X 3 / G522 LIGHTSPEED headsets; Corsair Void Wireless V2,
 > Virtuoso Max Wireless and HS80 Max Wireless; HyperX Cloud Alpha Wireless (03F0:098D) and Cloud II Wireless
 > Kingston (0951:1718); SteelSeries Arctis 1, 7 and 9 families, Arctis Pro Wireless, Arctis Nova Pro Wireless and Rival 3 Wireless mouse (1038:1830);
 > DualShock 4 over Bluetooth (USB stays on by default); 8BitDo Pro 2, Pro 3, SN30 Pro and SF30 Pro over USB; Areson 2.4 GHz mice (25A7:FA07, 25A7:FA08).
@@ -390,8 +390,9 @@ Settings: `%APPDATA%\TaskbarBatteryWidget\config.json` (settings from the previo
 `%APPDATA%\BtBatteryBar` folder are copied over on first run).
 
 ## Configuration
-Settings are stored in `%APPDATA%\TaskbarBatteryWidget\config.json`. Advanced option: beta readers (🧪 in the
-[compatibility tables](#compatibility)) are off by default. To enable them, add this key to `config.json`:
+Settings are stored in `%APPDATA%\TaskbarBatteryWidget\config.json`. Beta readers (🧪 in the
+[compatibility tables](#compatibility)) are off by default. Turn them on in *Settings > Sources > Beta readers*,
+or, as the advanced alternative, add this key to `config.json`:
 ```json
 {
   "beta_readers": true
