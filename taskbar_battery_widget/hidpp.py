@@ -655,7 +655,7 @@ def _scan_group(group: dict, handle_factory=None, cancel: threading.Event | None
     return devices
 
 
-_absorbed_ids: frozenset[str] = frozenset()
+_absorbed_ids: dict[str, str] = {}              # USB entry id -> receiver entry id it was merged into
 
 
 def forget_links_for(key_or_id: str) -> int:
@@ -669,7 +669,12 @@ def forget_links_for(key_or_id: str) -> int:
 
 def take_absorbed_ids() -> frozenset[str]:
     """Ids of USB entries merged into a receiver entry by the latest `scan_logitech`."""
-    return _absorbed_ids
+    return frozenset(_absorbed_ids)
+
+
+def take_absorbed_map() -> dict[str, str]:
+    """USB entry id -> id of the receiver entry it was merged into by the latest `scan_logitech`."""
+    return dict(_absorbed_ids)
 
 
 def merge_same_unit(devices: list[Device]) -> list[Device]:
@@ -687,7 +692,7 @@ def merge_same_unit(devices: list[Device]) -> list[Device]:
             by_unit.setdefault(u, []).append(d)
     drop: set[int] = set()
     repl: dict[int, Device] = {}
-    absorbed: set[str] = set()
+    absorbed: dict[str, str] = {}
     links = unit_links.default()
     taken_ids = {d.id for d in devices}
     for u, group in by_unit.items():
@@ -703,7 +708,7 @@ def merge_same_unit(devices: list[Device]) -> list[Device]:
                 repl[id(usb)] = dataclasses.replace(usb, id=hit[0], name=hit[1] or usb.name,
                                                     link="usb", connected=True)
                 drop.update(id(d) for d in via_usb if d is not usb)
-                absorbed.update(d.id for d in via_usb)
+                absorbed.update({d.id: hit[0] for d in via_usb})
                 taken_ids.add(hit[0])
             continue
         if not via_rx or not via_usb:
@@ -714,12 +719,12 @@ def merge_same_unit(devices: list[Device]) -> list[Device]:
             merged.battery, merged.charging = usb.battery, usb.charging
         repl[id(base)] = merged
         drop.update(id(d) for d in group if d is not base)
-        absorbed.update(d.id for d in via_usb)
+        absorbed.update({d.id: base.id for d in via_usb})
     out = [repl.get(id(d), d) for d in devices if id(d) not in drop]
     for d in out:
         if hasattr(d, "_unit_id"):
             del d._unit_id
-    _absorbed_ids = frozenset(absorbed)
+    _absorbed_ids = absorbed
     return out
 
 

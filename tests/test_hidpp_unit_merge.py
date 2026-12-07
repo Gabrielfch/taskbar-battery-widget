@@ -325,3 +325,11 @@ def test_cache_grace_entry_is_replaced_by_the_usb_one():
         cache.pop(gone, None)
     out = wireless.apply_cache(cache, fresh, {"046d:c547", "046d:c33e"}, 110.0, grace=600.0)
     assert [(d.id, d.link, d.idle) for d in out] == [("logi:c547:01", "usb", False)]
+
+
+def test_absorbed_map_names_the_receiver_entry():
+    rx, fac = _kb_only("rx")
+    hidpp.scan_logitech(rx, fac)
+    usb, fac = _kb_only("usb")
+    hidpp.scan_logitech(usb, fac)
+    assert hidpp.take_absorbed_map() == {"logi:c33e:ff": "logi:c547:01"}
