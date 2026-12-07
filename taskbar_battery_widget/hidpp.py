@@ -415,10 +415,16 @@ class Channel:
                 left = t_end - time.monotonic()
                 if left <= 0 or (self.cancel is not None and self.cancel.is_set()):
                     return None
-                for h in (self._long, self._short):
+                # Short collection first, as a zero-wait poll: an empty slot answers with a short
+                # error, which must not sit behind a blocking wait on the long collection.
+                both = self._short is not None and self._long is not None
+                for h in (self._short, self._long):
                     if h is None:
                         continue
-                    slice_s = min(left, 0.02 if self._short and self._long else 0.1)
+                    if both and h is self._short:
+                        slice_s = 0.0
+                    else:
+                        slice_s = min(left, 0.005 if both else 0.1)
                     rep = parse_report(h.read(int(slice_s * 1000)))
                     if rep and reply_matches(rep, device_index, feature_index, function, sw):
                         return rep
