@@ -41,6 +41,7 @@ ALLOWED_REQUESTS = frozenset({REQUEST_HEAD + bytes(REPORT_LEN - 3)})
 CHARGING_MV = 0x100B                # above this the cell is being charged
 DEFAULT_NAME = "HyperX Cloud Flight Wireless"
 DEVICE_BUDGET_S = 1.5
+FALLBACK_PROBE_S = 0.6      # first-query cap on an unverified (fallback) collection
 
 # (millivolts, percent) knee points of a single-cell Li-ion discharge curve (piecewise linear)
 _CURVE = (
@@ -224,7 +225,8 @@ def _dev(pid: int, name: str, battery, connected: bool, charging: bool = False) 
                   connected=connected, charging=charging, link="2.4ghz", source="hid")
 
 
-def _read_model(m: Model, info, deadline: float, cancel, handle_factory) -> Device | None:
+def _read_model(m: Model, info, deadline: float, cancel, handle_factory,
+                probe_s: float | None = None) -> Device | None:
     name = sanitize_name(getattr(info, "product", "") or "") or m.name
     pid = info.pid
     n = info.out_len
@@ -244,7 +246,9 @@ def _read_model(m: Model, info, deadline: float, cancel, handle_factory) -> Devi
                 return None
             return _dev(pid, name, int(lvl[7]), True, charging)
         if m.key == "alpha":
-            conn = _ask(h, m.key, _ALPHA_CONN, n, deadline, cancel)
+            # a silent fallback collection must not eat the whole budget: its first query is capped
+            first = deadline if probe_s is None else min(deadline, time.monotonic() + probe_s)
+            conn = _ask(h, m.key, _ALPHA_CONN, n, first, cancel)
             if conn is None:                          # silent: unknown, not "off"
                 return None
             if conn[3] == 0x01:                       # explicit: headset not linked
@@ -281,6 +285,37 @@ def _collection_ok(m: Model, i) -> bool:
     return i.in_len == m.in_len and i.out_len == m.out_len
 
 
+def _fallback_ok(m: Model, i) -> bool:
+    """Alpha only: any vendor collection big enough for its 31-byte reports (the exact one is a guess)."""
+    return m.key == "alpha" and i.usage_page >= 0xFF00 and i.out_len >= 31 and i.in_len >= 8
+
+
+_diag_logged: set[tuple[int, int]] = set()     # (vid, pid) already reported as not read
+
+
+def _rank(i) -> int:
+    """Sort key: exact collections (and non-model ones) before fallback-only collections."""
+    m = _model_for(i)
+    return 1 if m is not None and not _collection_ok(m, i) else 0
+
+
+def _log_unread(infos, done: set[tuple[int, int]], beta: bool) -> None:
+    """INFO once per process: a known model is present but no collection yielded a device."""
+    seen: dict[tuple[int, int], list] = {}
+    for i in infos:
+        m = _model_for(i)
+        if m is None or (m.beta and not beta):
+            continue
+        seen.setdefault((i.vid, i.pid), []).append(i)
+    for key, cols in seen.items():
+        if key in done or key in _diag_logged:
+            continue
+        _diag_logged.add(key)
+        log.info("hyperx: %04x:%04x not read; collections: %s", key[0], key[1],
+                 "; ".join(f"{c.usage_page:04x}/{c.usage:04x} in={c.in_len} out={c.out_len}"
+                           for c in cols))
+
+
 def read_hyperx(infos, deadline: float, cancel: threading.Event | None = None,
                 handle_factory=None, beta: bool = False) -> list[Device]:
     """Read every supported HyperX dongle in `infos`. Never raises.
@@ -292,7 +327,9 @@ def read_hyperx(infos, deadline: float, cancel: threading.Event | None = None,
             handle_factory = HidHandle
         out: list[Device] = []
         done: set[tuple[int, int]] = set()
-        for i in sorted((x for x in infos if x.vid in VENDOR_IDS), key=lambda x: x.path):
+        ordered = sorted((x for x in infos if x.vid in VENDOR_IDS),
+                         key=lambda x: (_rank(x), x.path))
+        for i in ordered:
             if cancel is not None and cancel.is_set() or time.monotonic() >= deadline:
                 break
             if (i.vid, i.pid) in done:
@@ -304,12 +341,14 @@ def read_hyperx(infos, deadline: float, cancel: threading.Event | None = None,
                     continue
             else:
                 m = _model_for(i)
-                if m is None or (m.beta and not beta) or not _collection_ok(m, i):
+                if m is None or (m.beta and not beta) \
+                        or not (_collection_ok(m, i) or _fallback_ok(m, i)):
                     continue
             try:
                 end = min(deadline, time.monotonic() + DEVICE_BUDGET_S)
+                probe = None if m is None or _collection_ok(m, i) else FALLBACK_PROBE_S
                 dev = _read_one(i, end, cancel, handle_factory) if m is None \
-                    else _read_model(m, i, end, cancel, handle_factory)
+                    else _read_model(m, i, end, cancel, handle_factory, probe)
             except Exception:
                 log.debug("hyperx read failed for %04x", i.pid, exc_info=True)
                 continue
@@ -317,6 +356,11 @@ def read_hyperx(infos, deadline: float, cancel: threading.Event | None = None,
                 continue
             done.add((i.vid, i.pid))
             out.append(dev)
+        if cancel is None or not cancel.is_set():
+            try:
+                _log_unread(ordered, done, beta)
+            except Exception:
+                log.debug("hyperx diagnostics failed", exc_info=True)
         return out
     except Exception:
         log.debug("hyperx scan failed", exc_info=True)
