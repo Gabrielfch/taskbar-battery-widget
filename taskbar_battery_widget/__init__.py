@@ -1,3 +1,3 @@
 """Taskbar Battery Widget: shows Bluetooth device battery levels on the Windows taskbar."""
 
-__version__ = "1.18.0"
+__version__ = "1.19.0"
