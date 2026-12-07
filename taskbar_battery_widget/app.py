@@ -368,6 +368,12 @@ def main() -> int:
 
     def on_devices(devices) -> None:
         raw[:] = devices
+        try:
+            from .hidpp import take_absorbed_map
+            from .stale_links import drop_stale_wired
+            drop_stale_wired(history, cfg, take_absorbed_map(), devices)
+        except Exception:
+            log.exception("could not drop the stale wired entry")
         devices = apply_aliases(full_device_list(history, devices, cfg, time.time()),
                                 get_aliases(cfg))      # history/logs keep the real names
         latest[:] = devices
