@@ -232,6 +232,9 @@ class DeviceHistory:
                 except OSError:
                     pass
 
+    def knows(self, key: str) -> bool:
+        return isinstance(key, str) and key in self._known
+
     def forget(self, key: str) -> bool:
         """Drop a known device (and its session state) and write the file now. False if it was not known."""
         if not isinstance(key, str):
