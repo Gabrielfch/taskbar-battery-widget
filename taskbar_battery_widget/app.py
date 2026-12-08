@@ -159,11 +159,19 @@ def full_device_list(history, devices, cfg, now: float) -> list:
     """
     from . import wireless
     from .models import visibility_key
+    stable: set[str] = set()
     for d in devices:                   # remember which keys belong to beta readers: devices rebuilt
         if wireless.is_beta_device(d):  # from last_known only carry their hashed key as id
             _BETA_KEYS.add(visibility_key(d.id))
+        else:                           # read by a stable reader (e.g. a promoted beta model)
+            stable.add(visibility_key(d.id))
+    _BETA_KEYS.difference_update(stable)
     out = history.update(devices, now, show_disconnected=True, hidden=(),
                          threshold=int(cfg.get("low_threshold")))
+    unmark = getattr(history, "unmark_beta", None)
+    if unmark is not None:
+        for k in stable:
+            unmark(k)
     mark = getattr(history, "mark_beta", None)
     if mark is not None:                # persisted in last_known, so the filter also works after a restart
         for k in _BETA_KEYS:

@@ -243,6 +243,12 @@ class DeviceHistory:
             ent["beta"] = True
             self._dirty = True
 
+    def unmark_beta(self, key: str) -> None:
+        """A stable reader now produces `key` (a beta model was promoted): drop the persisted flag."""
+        ent = self._known.get(key) if isinstance(key, str) else None
+        if ent is not None and ent.pop("beta", None) is not None:
+            self._dirty = True
+
     def is_beta(self, key: str) -> bool:
         ent = self._known.get(key) if isinstance(key, str) else None
         return bool(ent and ent.get("beta") is True)

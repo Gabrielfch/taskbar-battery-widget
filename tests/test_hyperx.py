@@ -445,29 +445,28 @@ def test_unread_known_model_logged_once(caplog):
     assert len(msgs) == 1
     hx._diag_logged.clear()
     caplog.clear()
-    hx.read_hyperx([ALPHA], time.monotonic() + 0.4, None, beta=False,
+    hx.read_hyperx([KS2], time.monotonic() + 0.4, None, beta=False,
                    handle_factory=lambda p, in_len=0: ScriptHandle(lambda r: None))
-    assert not any("not read" in r.getMessage() for r in caplog.records)
+    assert not any("not read" in r.getMessage() for r in caplog.records)    # beta model, beta off
 
 
 def test_beta_models_flagged_and_skipped_without_beta():
     flags = {(m.vid, p): m.beta for m in hx.MODELS for p in m.pids}
     assert flags == {(0x03F0, 0x0696): False, (0x03F0, 0x018B): False, (0x0951, 0x1718): True,
-                     (0x03F0, 0x098D): True, (0x03F0, 0x08BE): False, (0x03F0, 0x0AC1): False}
+                     (0x03F0, 0x098D): False, (0x03F0, 0x08BE): False, (0x03F0, 0x0AC1): False}
     opened = []
 
     def rec(path, in_len=0):
         opened.append(path)
         raise OSError("x")
-    for beta_info in (KS2, ALPHA):
-        assert hx.read_hyperx([beta_info], time.monotonic() + 1, None, handle_factory=rec) == []
+    assert hx.read_hyperx([KS2], time.monotonic() + 1, None, handle_factory=rec) == []
     assert opened == []
-    hx.read_hyperx([KS2, ALPHA], time.monotonic() + 1, None, handle_factory=rec, beta=True)
-    assert len(opened) == 2
+    hx.read_hyperx([KS2], time.monotonic() + 1, None, handle_factory=rec, beta=True)
+    assert len(opened) == 1
     opened.clear()
-    for stable in (HP2, ALPHA2):                # stable models are always read
+    for stable in (HP2, ALPHA, ALPHA2):         # stable models are always read (Alpha: verified, #21)
         hx.read_hyperx([stable], time.monotonic() + 1, None, handle_factory=rec)
-    assert len(opened) == 2
+    assert len(opened) == 3
 
 
 def test_silent_fallback_collection_does_not_eat_the_budget():

@@ -322,7 +322,7 @@ def test_is_beta_device_per_model():
     def d(i, link="2.4ghz"):
         return dev(i, link=link)
     for beta_id in ("logi:0af7", "logi:0b45", "logi:0b18", "corsair:2a08", "corsair:2a02",
-                    "corsair:0a97", "hyperx:098d", "hyperx:1718", "steelseries:12b3",
+                    "corsair:0a97", "hyperx:1718", "steelseries:12b3",
                     "steelseries:1260", "steelseries:12c2", "steelseries:12e0", "steelseries:1290",
                     "eightbitdo:6000", "eightbitdo:6003", "eightbitdo:6003:abc123", "eightbitdo:6009",
                     "areson:fa07", "areson:fa08", "areson:fa07:abc123"):
@@ -330,7 +330,7 @@ def test_is_beta_device_per_model():
     assert wireless.is_beta_device(d("sony:05c4", "bluetooth"))
     assert wireless.is_beta_device(d("sony:05c4:abc123", "bluetooth"))
     for stable_id in ("logi:0a66", "logi:c539:01", "logi:0b1c", "corsair:0a14",
-                      "corsair:0a64", "hyperx:16c4", "hyperx:0696", "hyperx:08be",
+                      "corsair:0a64", "hyperx:16c4", "hyperx:0696", "hyperx:08be", "hyperx:098d",
                       "steelseries:220e", "steelseries:230a", "steelseries:2269", "xinput:0",
                       "sony:0d5e", "jabra:2e56", "razer:0555", "razer:0565",
                       "aula:024f", "compx:fa09", "areson:fa09", "atk:1216", "eightbitdo:6013", "eightbitdo:6012", "eightbitdo:202f"):
@@ -341,10 +341,10 @@ def test_is_beta_device_per_model():
 
 def test_turning_beta_off_purges_cached_beta_devices_and_snapshot_hides_them():
     wireless.reset_cache()
-    beta_devs = [dev("logi:0af7"), dev("corsair:2a08"), dev("hyperx:1718"), dev("hyperx:098d"),
+    beta_devs = [dev("logi:0af7"), dev("corsair:2a08"), dev("hyperx:1718"),
                  dev("steelseries:1260"), dev("sony:05c4", link="bluetooth"),
                  dev("eightbitdo:6003", link="usb")]
-    keep = [dev("logi:0a66"), dev("corsair:0a14"), dev("hyperx:16c4"),
+    keep = [dev("logi:0a66"), dev("corsair:0a14"), dev("hyperx:16c4"), dev("hyperx:098d"),
             dev("sony:0d5e"), dev("jabra:2e56"), dev("steelseries:220e"),
             dev("sony:05c4:usb", link="usb"), dev("eightbitdo:6013"), dev("eightbitdo:6012", link="usb")]
     all_devs = beta_devs + keep

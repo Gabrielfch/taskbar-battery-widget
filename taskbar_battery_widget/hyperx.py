@@ -136,7 +136,7 @@ MODELS: tuple[Model, ...] = (
     Model("cloud2k", "HyperX Cloud II Wireless", HYPERX_VID, frozenset({0x1718}),
           0xFF00, 0x0001, 64, 62, beta=True),
     Model("alpha", "HyperX Cloud Alpha Wireless", HP_VID, frozenset({0x098D}),
-          0xFF00, 0x0001, 31, 31, beta=True),
+          0xFF00, 0x0001, 31, 31),
     Model("alpha2", "HyperX Cloud Alpha 2 Wireless", HP_VID, frozenset({0x08BE}),
           0xFF13, 0xFF00, 64, 64),
     Model("alpha2", "HyperX Cloud Flight 2 Wireless", HP_VID, frozenset({0x0AC1}),
