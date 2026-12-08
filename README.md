@@ -233,7 +233,7 @@ on real hardware · 🧪 beta reader, **off by default**: runs only when *Settin
 >
 > **Beta readers** (🧪) are off by default. They run only when *Settings > Sources > Beta readers* is turned on (advanced alternative:
 > `"beta_readers": true` in `config.json`). They are: Logitech PRO X 2 / PRO X 3 / G522 LIGHTSPEED headsets; Corsair Void Wireless V2,
-> Virtuoso Max Wireless and HS80 Max Wireless; HyperX Cloud Alpha Wireless (03F0:098D) and Cloud II Wireless
+> Virtuoso Max Wireless and HS80 Max Wireless; HyperX Cloud II Wireless
 > Kingston (0951:1718); SteelSeries Arctis 1, 7 and 9 families, Arctis Pro Wireless, Arctis Nova Pro Wireless and Rival 3 Wireless mouse (1038:1830);
 > DualShock 4 over Bluetooth (USB stays on by default); 8BitDo Pro 2, Pro 3, SN30 Pro and SF30 Pro over USB; Areson 2.4 GHz mice (25A7:FA07, 25A7:FA08).
 >
@@ -297,7 +297,7 @@ features *Unified Battery* (0x1004), *Battery Status* (0x1000), *Battery Voltage
 | Cloud Flight Wireless, newer revision (0951:1723) | 🟢 |
 | Cloud II Wireless (HP 03F0:0696, 03F0:018B) | 🟢 |
 | Cloud II Wireless Kingston (0951:1718) | 🧪 |
-| Cloud Alpha Wireless (03F0:098D) | 🧪 |
+| Cloud Alpha Wireless (03F0:098D) | ✅ |
 | Cloud Alpha 2 Wireless (03F0:08BE) | 🟢 |
 | Cloud Flight 2 Wireless (03F0:0AC1) | ✅ |
 | Cloud III Wireless, Cloud Alpha S, Stinger | ❌ |

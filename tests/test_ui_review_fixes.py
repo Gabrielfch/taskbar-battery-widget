@@ -360,3 +360,24 @@ def test_beta_filter_survives_a_restart(tmp_path, monkeypatch):
     out = app_mod.full_device_list(reloaded, [mouse], cfg, time.time())
     assert [d.id for d in out] == ["usb:1"]
     reloaded.close()
+
+
+def test_promoted_beta_model_loses_its_persisted_flag(tmp_path, monkeypatch):
+    beta = {"on": True}
+    monkeypatch.setattr(wireless, "is_beta_device", lambda d: beta["on"] and str(d.id) == "hyperx:098d")
+    app_mod._BETA_KEYS.clear()
+    cfg = Config(tmp_path / "c.json")
+    cfg.set("beta_readers", True)
+    history = DeviceHistory(tmp_path)
+    alpha = dev("hyperx:098d", "Cloud Alpha", link="2.4ghz")
+    app_mod.full_device_list(history, [alpha], cfg, time.time())
+    assert history.is_beta(visibility_key(alpha.id))
+    beta["on"] = False                          # the model became a stable reader (#21)
+    cfg.set("beta_readers", False)
+    out = app_mod.full_device_list(history, [alpha], cfg, time.time())
+    assert not history.is_beta(visibility_key(alpha.id))
+    assert visibility_key(alpha.id) not in app_mod._BETA_KEYS
+    assert [d.id for d in out] == [alpha.id]
+    history.close()
+    assert not DeviceHistory(tmp_path).is_beta(visibility_key(alpha.id))
+    app_mod._BETA_KEYS.clear()
