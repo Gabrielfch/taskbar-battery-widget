@@ -77,13 +77,16 @@ def set_beta_readers(enabled: bool) -> None:
             _purge_beta()
 
 
-_BETA_PREFIXES = frozenset({"logi", "corsair", "steelseries", "hyperx", "sony", "eightbitdo", "areson"})
+_BETA_PREFIXES = frozenset({"logi", "corsair", "steelseries", "hyperx", "sony", "eightbitdo", "areson",
+                           "razert3"})
 
 
 def is_beta_device(dev: Device) -> bool:
     """True for a device that only a beta reader produces (per-model flag, see the reader tables)."""
     if str(dev.id).split(":")[0] not in _BETA_PREFIXES:
         return False
+    if str(dev.id).startswith("razert3:"):
+        return True
     key = dongle_key(dev.id)
     if key is None:
         return False
@@ -177,7 +180,7 @@ def dongle_key(device_id: str) -> str | None:
         return f"1532:{parts[1]}"
     fixed = {"sony": 0x054C, "steelseries": 0x1038, "corsair": 0x1B1C, "audeze": 0x3329,
              "jabra": 0x0B0E, "aula": 0x05AC, "eightbitdo": 0x2DC8, "compx": 0x3554,
-             "areson": 0x25A7, "atk": 0x373B}
+             "areson": 0x25A7, "atk": 0x373B, "razert3": 0x1532}
     if prefix in fixed and (len(parts) == 2 or (prefix in ("sony", "aula", "eightbitdo", "compx", "areson")
                                                  and len(parts) == 3)):
         return f"{fixed[prefix]:04x}:{parts[1]}"
@@ -474,6 +477,12 @@ def _scan_locked() -> list[Device]:
         from .razer_odessa import read_odessa
         return read_odessa(sel, t_end, cancel, wake=razer_wake)
 
+    def razer_t3_read(sel):
+        if not beta:
+            return []
+        from . import razer_t3
+        return razer_t3.read(sel, t_end, cancel)
+
     def razer(sel):
         from .razer import scan_razer
         return scan_razer(sel, cancel=cancel)
@@ -496,6 +505,7 @@ def _scan_locked() -> list[Device]:
         add("logitech", None, logitech, infos)
         add("razer", None, razer, infos)
         add("odessa", None, odessa, infos)
+        add("razer-t3", (0x1532,), razer_t3_read, infos)
         add("hyperx", (0x0951,), hyperx_read, infos)
     # readers with a Bluetooth transport run for either source; infos of a disabled source are
     # dropped before reading (no device I/O), and the output is filtered by link as a safety net
