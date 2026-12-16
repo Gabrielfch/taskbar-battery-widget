@@ -235,7 +235,7 @@ on real hardware · 🧪 beta reader, **off by default**: runs only when *Settin
 > `"beta_readers": true` in `config.json`). They are: Logitech PRO X 2 / PRO X 3 / G522 LIGHTSPEED headsets; Corsair Void Wireless V2,
 > Virtuoso Max Wireless and HS80 Max Wireless; HyperX Cloud II Wireless
 > Kingston (0951:1718); SteelSeries Arctis 1, 7 and 9 families, Arctis Pro Wireless, Arctis Nova Pro Wireless and Rival 3 Wireless mouse (1038:1830);
-> DualShock 4 over Bluetooth (USB stays on by default); 8BitDo Pro 2, Pro 3, SN30 Pro and SF30 Pro over USB; Areson 2.4 GHz mice (25A7:FA07, 25A7:FA08).
+> DualShock 4 over Bluetooth (USB stays on by default); 8BitDo Pro 2, Pro 3, SN30 Pro and SF30 Pro over USB; Areson 2.4 GHz mice (25A7:FA07, 25A7:FA08); Razer BlackShark V3 X Xbox (dongle 1532:0A5B or USB cable 1532:0A54).
 >
 > **Tell us which devices work and which don't.** Open a
 > [Device report](https://github.com/Gabrielfch/taskbar-battery-widget/issues/new?template=device_report.yml)
@@ -279,6 +279,7 @@ features *Unified Battery* (0x1004), *Battery Status* (0x1000), *Battery Voltage
 | Device | Method | Status |
 | --- | --- | --- |
 | BlackShark V2 Pro (2023, RZ04-0453) — 2.4 GHz dongle 1532:0555 (battery + charging; pure GETs only: needs Razer Synapse to have initialised the dongle in the current USB session, or enable *Activate Razer dongles without Synapse*; if the dongle stays silent while that option is off, a one-time tray notice points to it) | Direct dongle protocol | ✅ |
+| BlackShark V3 X Xbox — 2.4 GHz dongle 1532:0A5B and USB cable 1532:0A54 (battery level; charging not reported) | Direct feature-report protocol | 🧪 |
 | BlackShark V2 HyperSpeed — 2.4 GHz dongle 1532:0565 (battery + charging) | Direct dongle protocol | ✅ |
 | Basilisk V3 Pro — 2.4 GHz dongle 1532:00AB (confirmed in [#1](https://github.com/Gabrielfch/taskbar-battery-widget/issues/1)) | Classic 90-byte protocol (mouse collection) | ✅ |
 | Basilisk V3 Pro wired (1532:00AA), Basilisk V3 X HyperSpeed, Basilisk X HyperSpeed, Basilisk Ultimate (+ dongle) | Classic 90-byte protocol (vendor or mouse collection) | 🟢 |
