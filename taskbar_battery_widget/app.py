@@ -370,6 +370,11 @@ def main() -> int:
 
     estimator = RemainingEstimator(recorded_targets)
 
+    from .overlay import OverlayController
+    overlay_ctl = OverlayController(cfg)
+    tray.set_overlay_in_use_fn(lambda: overlay_ctl.in_use_by_other_app)
+    tray.overlay_settings_changed.connect(overlay_ctl.apply_config)
+
     def push_rates(refresh: bool = False) -> None:
         keys = detail_driver.enabled_keys()
         rates = {k: v for k, v in estimator.rates().items() if k in keys}
@@ -398,6 +403,7 @@ def main() -> int:
         estimator.refresh_if_new()
         widget.set_devices(devices)
         tray.set_devices(devices)
+        overlay_ctl.set_devices(devices)
         try:
             for title, body in alerts.check(visible_devices(devices, cfg), time.time()):
                 tray.notify(title, body)
@@ -486,6 +492,7 @@ def main() -> int:
     theme_timer.timeout.connect(refresh_theme)
 
     def shutdown() -> None:
+        overlay_ctl.shutdown()
         estimator.stop()
         stats_windows.close_all()
         run_shutdown(theme_timer, widget, tray, monitor, history, lock, (detail_driver, detail_logger))
@@ -497,6 +504,7 @@ def main() -> int:
 
     refresh_theme()
     tray.show()
+    overlay_ctl.apply_config()
     widget.start()
     theme_timer.start()
     detail_driver.start()
