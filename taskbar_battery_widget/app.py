@@ -400,7 +400,7 @@ def main() -> int:
         tray.set_devices(devices)
         try:
             for title, body in alerts.check(visible_devices(devices, cfg), time.time()):
-                tray.notify(title, body)
+                tray.notify(title, body, on_click=tray.open_panel)
         except Exception:
             log.exception("alert check/notify failed")
 

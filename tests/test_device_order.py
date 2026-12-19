@@ -184,7 +184,7 @@ def test_context_menu_move_up_down_disabled_at_ends(qapp, tmp_path):
     t = make_tray(tmp_path)
     p = t._panel
     menu = p._row_menu(K("a"))
-    up, down = menu.actions()
+    up, down = menu.actions()[:2]       # then the alert entries (separator, threshold, mute)
     assert not up.isEnabled() and down.isEnabled()
     last = p._row_menu(K("c")).actions()
     assert last[0].isEnabled() and not last[1].isEnabled()
@@ -192,7 +192,7 @@ def test_context_menu_move_up_down_disabled_at_ends(qapp, tmp_path):
     assert rows(t) == [K("b"), K("a"), K("c")]
     mid = p._row_menu(K("a"))
     assert all(a.isEnabled() for a in mid.actions())
-    assert [a.text() for a in mid.actions()] == [i18n.tr("panel_move_up"), i18n.tr("panel_move_down")]
+    assert [a.text() for a in mid.actions()[:2]] == [i18n.tr("panel_move_up"), i18n.tr("panel_move_down")]
     mid.actions()[0].trigger()
     assert rows(t) == [K("a"), K("b"), K("c")]
 

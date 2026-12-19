@@ -149,6 +149,13 @@ BlackShark V2 Pro 2.4 GHz dongle; it is reported to reset when the dongle is unp
     10 % drop).
 - Full-charge notification (*Settings ▸ Alerts ▸ Notify when fully charged*, on by default): once per charge,
   when a device reaches 100 % (or stops charging at 99 % or more).
+- Per-device low-battery threshold (right-click a device row in the panel ▸ *Low-battery alert…*); the red pill and
+  the panel use the same value as the notification.
+- Extra alerts at 10 % and 5 % (*Settings ▸ Alerts*, on by default), each once per discharge; mute a device's alerts
+  *until charged* or for 1 hour from its row menu (a bell-off mark shows on muted rows). Clicking a notification
+  opens the panel.
+- Optional "unplug now" reminder at 80 / 85 / 90 % while charging (battery care, once per charge; devices that
+  estimate the level from voltage can read high while charging).
 
 ## Screenshots
 
