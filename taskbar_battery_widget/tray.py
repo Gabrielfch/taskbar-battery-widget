@@ -91,6 +91,7 @@ class TrayController(QObject):
     open_detail_folder_requested = Signal()
     device_forgotten = Signal(str, bool)        # visibility key, delete its detailed log: the app drops history / files
     detail_log_started = Signal(str)     # recording turned on for this visibility key: write a sample now
+    overlay_settings_changed = Signal()  # an overlay_* setting changed: the app re-registers the hotkey
 
     def __init__(self, cfg, parent=None):
         super().__init__(parent)
@@ -111,6 +112,7 @@ class TrayController(QObject):
         self._detail_files_fn = None    # key -> bool: the device has a detailed log on disk
         self._floating_anchor_fn = None
         self._has_taskbar_fn = None
+        self._overlay_in_use_fn = lambda: False    # set by the app: the hotkey is taken by another app
         self._settings = self._build_settings()
         self._build_menu()
         self._tray.activated.connect(self._on_activated)
@@ -186,6 +188,7 @@ class TrayController(QObject):
             set_panel_size=self._set_panel_size, set_animations=self._set_animations,
             set_app_theme=self._set_app_theme, set_pill_style=self._set_pill_style,
             set_pill_option=self._set_pill_option,
+            set_overlay_option=self._set_overlay_option, overlay_in_use=lambda: self._overlay_in_use_fn(),
             set_ui_scale=self._set_ui_scale,
             set_language=self._set_language, set_startup=self._set_startup,
             open_device_log=self.open_device_log, open_logs_folder=self.open_logs_folder,
@@ -585,6 +588,14 @@ class TrayController(QObject):
             self.ui_settings_changed.emit()     # layout only: no device rescan
         else:
             self.settings_changed.emit()
+
+    def set_overlay_in_use_fn(self, fn) -> None:
+        self._overlay_in_use_fn = fn
+
+    def _set_overlay_option(self, key: str, value) -> None:
+        self._cfg.set(key, value)
+        self.overlay_settings_changed.emit()    # the app re-registers first, then the page is redrawn
+        self._refresh_panel()
 
     def _set_animations(self, mode: str) -> None:
         self._cfg.set("animations", str(mode))
