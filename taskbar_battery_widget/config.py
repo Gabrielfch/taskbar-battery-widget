@@ -19,6 +19,10 @@ DEFAULTS = {
     "notifications_enabled": True,
     "notification_cooldown_min": 60,
     "full_charge_alert": True,      # notify once when a device finishes charging
+    "device_thresholds": {},        # visibility key -> own low-battery threshold, 5-50 (see alerts.threshold_for)
+    "stepped_alerts": True,         # extra notices at 10 % and 5 % while discharging
+    "alert_mutes": {},              # visibility key -> {"until": ts | None, "until_charged": bool}
+    "unplug_reminder_pct": 0,       # 0 = off, else one of UNPLUG_REMINDER_CHOICES: "unplug now" notice
     "show_disconnected": False,
     "show_when_empty": False,
     "start_with_windows": False,
@@ -80,6 +84,8 @@ MAX_ALIASES = 200
 MAX_CUSTOM_ICONS = 200
 MAX_ALIAS_LEN = 48
 MAX_DETAIL_DEVICES = 50
+DEVICE_THRESHOLD_RANGE = (5, 50)     # per-device low-battery threshold, percent
+UNPLUG_REMINDER_CHOICES = (0, 80, 85, 90)   # 0 = off
 MAX_TIMESTAMP = 4_102_444_800       # year 2100
 COLOR_MODES = ("levels", "mono")
 COLOR_PALETTES = ("classic", "colorblind", "pastel", "high_contrast", "mono", "custom")
@@ -216,6 +222,12 @@ def _valid(key, value) -> bool:
         return (isinstance(value, dict) and len(value) <= MAX_ALIASES
                 and all(is_visibility_key(k) and isinstance(v, str) and 0 < len(v) <= MAX_ALIAS_LEN
                         and v == sanitize_name(v, MAX_ALIAS_LEN) for k, v in value.items()))
+    if key == "device_thresholds":
+        return (isinstance(value, dict) and len(value) <= MAX_ALIASES
+                and all(is_visibility_key(k) and _valid_threshold(v) for k, v in value.items()))
+    if key == "alert_mutes":
+        return (isinstance(value, dict) and len(value) <= MAX_ALIASES
+                and all(is_visibility_key(k) and _mute_entry(v) is not None for k, v in value.items()))
     if key in ("custom_icons_kind", "custom_icons_device"):
         ok_key = (lambda k: k in KINDS) if key == "custom_icons_kind" else is_visibility_key
         return (isinstance(value, dict) and len(value) <= MAX_CUSTOM_ICONS
@@ -232,6 +244,8 @@ def _valid(key, value) -> bool:
         return 1 <= value <= 100
     if key == "local_api_port":
         return LOCAL_API_PORT_MIN <= value <= LOCAL_API_PORT_MAX
+    if key == "unplug_reminder_pct":
+        return value in UNPLUG_REMINDER_CHOICES
     if key == "idle_grace_min":
         return 1 <= value <= 1440
     if key == "update_last_check":
@@ -239,6 +253,53 @@ def _valid(key, value) -> bool:
     if key == "notification_cooldown_min":
         return value >= 1
     return value >= 0
+
+
+def _valid_threshold(v) -> bool:
+    lo, hi = DEVICE_THRESHOLD_RANGE
+    return isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi
+
+
+def _mute_entry(v):
+    """Normalised alert_mutes entry, or None when malformed."""
+    if not isinstance(v, dict):
+        return None
+    until, charged = v.get("until"), v.get("until_charged")
+    if not isinstance(charged, bool):
+        return None
+    if until is not None and (isinstance(until, bool) or not isinstance(until, (int, float))
+                              or not 0 <= until <= MAX_TIMESTAMP):
+        return None
+    if until is None and not charged:
+        return None                         # a mute that never ends and never clears: meaningless
+    return {"until": None if until is None else float(until), "until_charged": charged}
+
+
+def clean_device_thresholds(value) -> dict:
+    """Copy of device_thresholds with the bad keys / values dropped (they fall back to the global one)."""
+    if not isinstance(value, dict):
+        return {}
+    out: dict = {}
+    for k, v in value.items():
+        if len(out) >= MAX_ALIASES:
+            break
+        if is_visibility_key(k) and _valid_threshold(v):
+            out[k] = v
+    return out
+
+
+def clean_alert_mutes(value) -> dict:
+    """Copy of alert_mutes with the malformed entries dropped."""
+    if not isinstance(value, dict):
+        return {}
+    out: dict = {}
+    for k, v in value.items():
+        if len(out) >= MAX_ALIASES:
+            break
+        entry = _mute_entry(v) if is_visibility_key(k) else None
+        if entry is not None:
+            out[k] = entry
+    return out
 
 
 def clean_aliases(value) -> dict:
@@ -298,6 +359,10 @@ class Config:
                 self._data[key] = clean_aliases(raw.get(key))
             elif key in ("custom_icons_kind", "custom_icons_device"):
                 self._data[key] = clean_custom_icons(raw.get(key), key == "custom_icons_kind")
+            elif key == "device_thresholds":
+                self._data[key] = clean_device_thresholds(raw.get(key))
+            elif key == "alert_mutes":
+                self._data[key] = clean_alert_mutes(raw.get(key))
             elif key in ("floating_positions", "fullscreen_floating_positions") and isinstance(raw.get(key), dict):
                 self._data[key] = _clean_floating(raw[key])    # bad entries dropped, the rest kept
             elif key in raw and _valid(key, raw[key]):
@@ -344,6 +409,10 @@ class Config:
             value = value[:MAX_DETAIL_DEVICES]      # over the limit: truncate instead of raising into the UI
         if key == "device_aliases" and isinstance(value, dict) and len(value) <= MAX_ALIASES:
             value = clean_aliases(value)
+        if key == "device_thresholds" and isinstance(value, dict) and len(value) <= MAX_ALIASES:
+            value = clean_device_thresholds(value)
+        if key == "alert_mutes" and isinstance(value, dict) and len(value) <= MAX_ALIASES:
+            value = clean_alert_mutes(value)
         if key in ("custom_icons_kind", "custom_icons_device") and isinstance(value, dict) \
                 and len(value) <= MAX_CUSTOM_ICONS:
             value = clean_custom_icons(value, key == "custom_icons_kind")

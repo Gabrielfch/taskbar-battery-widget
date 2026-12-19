@@ -39,6 +39,7 @@ class PanelRow:
     visible: bool           # False when the user hid it from the widget/tray
     status_text: str
     original_name: str = ""     # real name when the user gave the device an alias, else ""
+    muted: bool = False         # its low-battery alerts are muted (shown as a small bell-off mark)
 
 
 @dataclass(frozen=True)
@@ -73,9 +74,10 @@ def _status(d: Device, threshold: int, lang: str) -> str:
     return _t("status_ok", lang)
 
 
-def _row(d: Device, hidden: set, threshold: int, dark: bool, by_level: bool, lang: str,
-         radio_on: bool = True, rates: dict | None = None) -> PanelRow:
+def _row(d: Device, hidden: set, threshold, dark: bool, by_level: bool, lang: str,
+         radio_on: bool = True, rates: dict | None = None, muted: frozenset = frozenset()) -> PanelRow:
     key = visibility_key(d.id)
+    threshold = int(threshold(d)) if callable(threshold) else int(threshold)
     radio_off = not radio_on and getattr(d, "link", "bluetooth") == "bluetooth"
     if radio_off:       # a Bluetooth device cannot be connected while the radio is off
         d = replace(d, connected=False)
@@ -92,24 +94,25 @@ def _row(d: Device, hidden: set, threshold: int, dark: bool, by_level: bool, lan
         connected=bool(d.connected), style=row_style(d, threshold, dark, by_level),
         visible=key not in hidden,
         status_text=status,
-        original_name=sanitize_name(getattr(d, "original_name", "") or ""))
+        original_name=sanitize_name(getattr(d, "original_name", "") or ""), muted=key in muted)
 
 
 def _row_sig(r: PanelRow) -> tuple:
     s = r.style
     return (r.key, r.name, r.kind, r.link, r.battery, r.charging, r.idle, r.stale, r.connected,
-            r.visible, r.status_text, r.original_name, s.fg.name(), s.bg.name(), s.band, s.cues)
+            r.visible, r.status_text, r.original_name, r.muted, s.fg.name(), s.bg.name(), s.band, s.cues)
 
 
-def build_panel_model(devices, hidden_keys, show_disconnected: bool, threshold: int, dark: bool,
+def build_panel_model(devices, hidden_keys, show_disconnected: bool, threshold, dark: bool,
                       color_by_level: bool = True, lang: str | None = None,
-                      radio_on: bool = True, rates: dict | None = None, order=None) -> PanelModel:
+                      radio_on: bool = True, rates: dict | None = None, order=None, muted=()) -> PanelModel:
     """Group devices into Connected / Known. Order inside each group follows `order` (config device_order,
     see device_order.apply_order); devices it does not list keep the input order, after the listed ones."""
     lg = _lang(lang)
     hidden = {x for x in (hidden_keys or ()) if isinstance(x, str)}
     order = tuple(x for x in (order or ()) if isinstance(x, str))
-    rows = [_row(d, hidden, int(threshold), bool(dark), bool(color_by_level), lg, bool(radio_on), rates)
+    muted = frozenset(x for x in (muted or ()) if isinstance(x, str))
+    rows = [_row(d, hidden, threshold, bool(dark), bool(color_by_level), lg, bool(radio_on), rates, muted)
             for d in apply_order(devices, order)]
     connected = tuple(r for r in rows if r.connected)
     known = tuple(r for r in rows if not r.connected)

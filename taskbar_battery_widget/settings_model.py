@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from .config import (ANIMATION_MODES, APP_THEMES, COLOR_PALETTES, FLOATING_ANCHORS, ICON_STYLES, LANGUAGES, PANEL_SIZES,
-                     PILL_FONT_WEIGHTS, PILL_STYLES, UI_SCALES)
+                     PILL_FONT_WEIGHTS, PILL_STYLES, UI_SCALES, UNPLUG_REMINDER_CHOICES)
 from .colors import palette_swatch
 from . import i18n_integrations  # noqa: F401 - registers the int_* strings
 from .i18n import LANGUAGES as I18N_LANGUAGES, tr
@@ -33,6 +33,7 @@ class SettingsCallbacks:
     open_logs_folder: Callable[[], None]
     startup_enabled: Callable[[], bool]           # real state of the Windows startup entry
     open_detail_folder: Callable[[], None] = lambda: None
+    set_value: Callable[[str, object], None] = lambda key, value: None   # (config key, value) - persists, notifies
     set_icon_style: Callable[[str], None] = lambda style: None      # one of config.ICON_STYLES
     set_placement: Callable[[str], None] = lambda choice: None      # "right" | "left" | "floating"
     set_monitor: Callable[[str], None] = lambda key: None           # "primary" or a monitor key
@@ -336,6 +337,12 @@ def build_settings_model(cfg, cb: SettingsCallbacks) -> SettingsModel:
                options=static_options(THRESHOLDS, lambda v: f"{v} %"),
                get=lambda: int(cfg.get("low_threshold")),
                set=lambda v: cb.set_threshold(int(v))),
+        cfg_toggle("stepped_alerts", "al_stepped", "al_stepped_tip", keywords=("10", "5", "critical", "steps")),
+        Choice(id="unplug_reminder_pct", label_key="al_unplug", keywords=("unplug", "charge", "battery care", "80"),
+               options=lambda: [Option(v, tr("al_unplug_off") if v == 0 else f"{v} %",
+                                       tip=tr("al_unplug_tip") if v else "") for v in UNPLUG_REMINDER_CHOICES],
+               get=lambda: _safe(lambda: int(cfg.get("unplug_reminder_pct")), 0),
+               set=lambda v: cb.set_value("unplug_reminder_pct", int(v))),
     ])
 
     logs = Page(id="logs", title_key="menu_logs", icon="logs", children=[
