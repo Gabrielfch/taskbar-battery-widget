@@ -9,6 +9,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter
 from PySide6.QtWidgets import QWidget
 
 from .colors import band_color, level_band
+from . import i18n_earbuds
 from .i18n import kind_name as _kind_name, tr
 from .models import Device
 from .naming import sanitize_name
@@ -129,6 +130,9 @@ def build_popup_content(device: Device, low_threshold: int = 20, now: float | No
         idle = getattr(device, "idle", False)
         state = idle_text(device, now) if idle else status_text(device, low_threshold)
         lines.append(f"{device.battery}% - {state}")
+        parts = i18n_earbuds.parts_text(getattr(device, "parts", None))
+        if parts:
+            lines.append(parts)
         if remaining:
             lines.append(remaining)
     else:
