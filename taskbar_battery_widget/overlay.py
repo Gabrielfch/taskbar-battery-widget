@@ -9,12 +9,12 @@ import logging
 from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, QPoint, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter
+from PySide6.QtGui import QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 from . import colors, i18n_overlay  # noqa: F401 - i18n_overlay registers the "ov_" strings
 from . import hotkey as hk
-from . import icons, win_window
+from . import alerts, icons, win_window
 from .config import OVERLAY_CORNERS, OVERLAY_HOTKEYS, OVERLAY_SECONDS, UI_SCALES
 from .i18n import tr
 from .visibility import visible_devices
@@ -22,6 +22,7 @@ from .visibility import visible_devices
 log = logging.getLogger(__name__)
 
 MARGIN = 16                     # px between the card and the screen edge (before scaling)
+BG_ALPHA = 235                  # card opacity (readable over bright game scenes)
 MAX_NAME_PX = 240               # name column limit (before scaling)
 
 
@@ -33,6 +34,7 @@ class OverlayRow:
     charging: bool
     color: QColor
     dimmed: bool
+    low: bool = False           # connected, not charging and at or below its own threshold ("!" mark)
 
 
 def _cfg(cfg, key):
@@ -44,15 +46,16 @@ def _cfg(cfg, key):
 
 def build_rows(devices, cfg) -> list[OverlayRow]:
     """One row per visible device (not hidden; connected unless "show disconnected" is on)."""
-    threshold = int(_cfg(cfg, "low_threshold") or 20)
     by_level = _cfg(cfg, "color_mode") != "mono"
     show_off = bool(_cfg(cfg, "show_disconnected"))
     rows = []
     for d in visible_devices(devices, cfg):
         if not d.connected and not show_off:
             continue
+        threshold = alerts.threshold_for(cfg, d)
         st = colors.row_style(d, threshold, True, by_level)
-        rows.append(OverlayRow(d.name, d.kind, d.battery, bool(d.charging), st.fg, st.dimmed))
+        low = bool(d.connected and d.battery is not None and not d.charging and d.battery <= threshold)
+        rows.append(OverlayRow(d.name, d.kind, d.battery, bool(d.charging), st.fg, st.dimmed, low))
     return rows
 
 
@@ -97,7 +100,7 @@ class OverlayWindow(QWidget):
                      max([fm.horizontalAdvance(r.name) for r in self._rows] or
                          [fm.horizontalAdvance(tr("ov_no_devices"))]))
         icon_w = round(26 * self._k)
-        pct_w = QFontMetrics(self._font(True)).horizontalAdvance("100%") + round(22 * self._k)
+        pct_w = QFontMetrics(self._font(True)).horizontalAdvance("100%!") + round(22 * self._k)
         body = name_w if not self._rows else icon_w + name_w + round(10 * self._k) + pct_w
         self._name_w = name_w
         self.resize(body + 2 * pad, max(1, len(self._rows) or 1) * self._row_h() + 2 * pad)
@@ -105,16 +108,17 @@ class OverlayWindow(QWidget):
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(24, 24, 28, 225))
-        p.drawRoundedRect(QRectF(self.rect()), 12 * self._k, 12 * self._k)
+        p.setPen(QPen(QColor(255, 255, 255, 46), 1))
+        p.setBrush(QColor(24, 24, 28, BG_ALPHA))
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 12 * self._k, 12 * self._k)
         pad, rh = round(12 * self._k), self._row_h()
         fm = QFontMetrics(self._font())
         if not self._rows:
             p.setPen(QColor(235, 235, 235))
             p.setFont(self._font())
-            p.drawText(QRectF(pad, pad, self.width() - 2 * pad, rh), int(Qt.AlignmentFlag.AlignVCenter),
-                       tr("ov_no_devices"))
+            w = self.width() - 2 * pad
+            p.drawText(QRectF(pad, pad, w, rh), int(Qt.AlignmentFlag.AlignVCenter),
+                       fm.elidedText(tr("ov_no_devices"), Qt.TextElideMode.ElideRight, w))
             return
         icon = round(20 * self._k)
         for i, r in enumerate(self._rows):
@@ -126,20 +130,28 @@ class OverlayWindow(QWidget):
             icons.draw_kind_icon(p, r.kind, icon_rect, fg, r.level, r.charging)
             x = pad + round(26 * self._k)
             p.setFont(self._font())
-            p.setPen(QColor(235, 235, 235))
+            p.setPen(self._dim(QColor(235, 235, 235), r))
             p.drawText(QRectF(x, y, self._name_w, rh),
                        int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft),
                        fm.elidedText(r.name, Qt.TextElideMode.ElideRight, self._name_w))
             right = self.width() - pad
-            text = "—" if r.level is None else f"{r.level}%"
+            text = "—" if r.level is None else f"{r.level}%" + ("!" if r.low else "")
             p.setFont(self._font(True))
-            p.setPen(r.color)
+            p.setPen(self._dim(r.color, r))
             tw = QFontMetrics(self._font(True)).horizontalAdvance(text)
             p.drawText(QRectF(right - tw, y, tw, rh),
                        int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), text)
             if r.charging:
                 b = round(14 * self._k)
-                icons.draw_bolt(p, QRectF(right - tw - b - round(4 * self._k), y + (rh - b) / 2, b * 0.7, b), r.color)
+                icons.draw_bolt(p, QRectF(right - tw - b - round(4 * self._k), y + (rh - b) / 2, b * 0.7, b),
+                                self._dim(r.color, r))
+
+    @staticmethod
+    def _dim(color: QColor, row: OverlayRow) -> QColor:
+        c = QColor(color)
+        if row.dimmed:
+            c.setAlpha(colors.DIM_ALPHA)
+        return c
 
     def place(self, corner: str, screen_rect) -> None:
         m = round(MARGIN * self._k)

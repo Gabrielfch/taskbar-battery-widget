@@ -75,6 +75,7 @@ ADDR = 0xAABBCC009B35
 def test_store_expiry():
     c = Clock()
     st = AdvertStore(c)
+    st.set_allowed({ADDR, 1})
     assert st.record(ADDR, GOOD) and not st.record(1, B("2cfe112233"))
     assert st.get("aa:bb:cc:00:9b:35") is not None
     c.t += 121
@@ -101,6 +102,7 @@ class FakeWatcher:
 def test_listener_idempotent_and_safe():
     FakeWatcher.instances.clear()
     L = AdvertListener(AdvertStore(Clock()), FakeWatcher)
+    L.store.set_allowed({ADDR})
     L.start(); L.start()
     assert len(FakeWatcher.instances) == 1 and L.running
     FakeWatcher.instances[0].cb(ADDR, GOOD)
@@ -126,6 +128,7 @@ def _dev(**kw):
 def test_apply_integration():
     c = Clock()
     st = AdvertStore(c)
+    st.set_allowed({ADDR})
     st.record(ADDR, GOOD)
     other = _dev(id="o", address="11:22:33:44:55:66", battery=40)
     usb = _dev(id="u", link="usb")
@@ -147,6 +150,7 @@ def test_monitor_gating(monkeypatch):
     calls = []
     monkeypatch.setattr(ble_adverts, "set_enabled", lambda on: calls.append(on))
     st = AdvertStore(Clock())
+    st.set_allowed({ADDR})
     st.record(ADDR, GOOD)
     monkeypatch.setattr(ble_adverts._listener, "store", st)
     for cfg, expect in [({"beta_readers": True, "bluetooth_enabled": True}, True),
@@ -161,17 +165,17 @@ def test_monitor_gating(monkeypatch):
 
 def test_ui_text_all_languages():
     parts = ((100, False), (80, True), (None, False))
-    assert i18n_earbuds.parts_text(parts, "en") == "L 100 % · R ⚡ 80 % · Case —"
+    assert i18n_earbuds.parts_text(parts, "en") == "L\u00a0100\u00a0% · R\u00a0⚡\u00a080\u00a0% · Case\u00a0—"
     assert i18n_earbuds.parts_text(None) == ""
     for lang in i18n_earbuds.STRINGS:
         txt = i18n_earbuds.parts_text(parts, lang)
-        assert "{" not in txt and "100 %" in txt and "—" in txt
+        assert "{" not in txt and "100\u00a0%" in txt and "—" in txt
     i18n.set_language("es")
     try:
         d = _dev(battery=80, parts=parts)
         pm = build_panel_model([d], (), True, 20, True, lang="es")
         row = pm.connected[0]
-        assert "I 100 %" in row.parts_text and row.parts_text in row.status_text
+        assert "I\u00a0100\u00a0%" in row.parts_text and row.parts_text not in row.status_text
         assert row.parts_text in build_popup_content(d).lines
     finally:
         i18n.set_language("en")

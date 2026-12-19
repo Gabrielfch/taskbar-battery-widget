@@ -410,7 +410,10 @@ def main() -> int:
         estimator.refresh_if_new()
         widget.set_devices(devices)
         tray.set_devices(devices)
-        overlay_ctl.set_devices(devices)
+        try:
+            overlay_ctl.set_devices(devices)
+        except Exception:
+            log.exception("overlay update failed")
         integrations.update(devices, estimator.rates())
         try:
             for title, body in alerts.check(visible_devices(devices, cfg), time.time()):

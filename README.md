@@ -167,16 +167,17 @@ BlackShark V2 Pro 2.4 GHz dongle; it is reported to reset when the dongle is unp
 
 ## Integrations
 Two opt-in outputs for other programs (Rainmeter, scripts, Home Assistant), both **off by default** and in
-*Settings > Integrations*. They never contain Bluetooth addresses, serial numbers or HID paths: a device `id` is a
-hash of the app's internal device key, and `name` is the name shown in the taskbar (your alias, if you set one). Only
+*Settings > Integrations*. They never contain Bluetooth addresses, serial numbers or HID paths: a device `id` is an
+HMAC of the app's internal device key with a random per-install secret, and `name` is the name shown in the taskbar (your alias, if you set one). Only
 the devices the taskbar shows are listed (hidden ones are left out).
 
 **status.json** (`status_json_enabled`): written to `%LOCALAPPDATA%\TaskbarBatteryWidget\status.json`, atomically
-and only when a value changes. It is removed when you turn the option off and when the app quits.
+when a value changes and at least every 5 minutes (`updated`; it also carries the app's `pid`). It is removed when you turn the option off and when the app quits.
 ```json
 {
   "schema": 1,
   "app_version": "1.21.0",
+  "pid": 12345,
   "updated": "2026-01-31T18:20:05+01:00",
   "devices": [
     {"id": "d3f9a1c07b2e", "name": "MX Master 3S", "kind": "mouse", "battery": 82, "charging": false,
@@ -188,13 +189,13 @@ and only when a value changes. It is removed when you turn the option off and wh
 a detailed log) or `null`. `battery` is `null` when the device reports no level.
 
 **Command line**: `TaskbarBatteryWidget.exe --json` prints that file and exits with code 0. If the option is off or
-the file does not exist it prints `{"schema":1,"devices":[]}` and exits with code 2. It never scans and never starts
+the file does not exist or is older than 15 minutes (the app is not running) it prints `{"schema":1,"devices":[]}` and exits with code 2. It never scans and never starts
 a second instance. The packaged exe has no console window: redirect or pipe the output
 (`TaskbarBatteryWidget.exe --json > status.txt`, `... | ConvertFrom-Json`) to be sure the shell waits for it.
 
 **Local API** (`local_api_enabled`, port `local_api_port`, default 47210, 1024-65535): an HTTP server bound to
 `127.0.0.1` only (not reachable from the network). `GET http://127.0.0.1:47210/api/v1/devices` returns the same
-JSON as `status.json` (with `updated` refreshed on every device refresh) and `GET /api/v1/health` returns
+JSON as `status.json` (with `updated` refreshed on every device refresh), with at most 8 simultaneous connections and `GET /api/v1/health` returns
 `{"ok":true,"version":"..."}`. Other paths answer 404 and other methods 405; there are no CORS headers, and requests
 whose `Host` header is not `127.0.0.1:<port>` or `localhost:<port>` are refused (DNS-rebinding protection). If the
 port is taken the app keeps running and *Settings > Integrations* shows a hint: pick another port.

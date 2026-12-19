@@ -15,6 +15,14 @@ from taskbar_battery_widget.models import Device, visibility_key
 MAC = "AA:BB:CC:DD:EE:FF"
 
 
+@pytest.fixture(autouse=True)
+def _isolated_appdata(tmp_path_factory, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path_factory.mktemp("lad")))
+    ig._SALTS.clear()
+    yield
+    ig._SALTS.clear()
+
+
 class Cfg:
     def __init__(self, **kw):
         self.d = {"status_json_enabled": True, "local_api_enabled": False, "local_api_port": 47210,
@@ -312,3 +320,156 @@ def test_int_strings_parity_and_registered():
         for k, v in table.items():
             assert v and ph(v) == ph(t.STRINGS["en"][k]), (lang, k)
     assert i18n.tr_in("ja", "int_menu") == t.STRINGS["ja"]["int_menu"]
+
+
+# ------------------------------------------------------------------ review fixes
+def test_public_id_is_keyed_and_stable(tmp_path):
+    key = visibility_key("bt:" + MAC)
+    salt = ig.load_salt(tmp_path)
+    assert len(salt) == 32 and (tmp_path / ig.SALT_NAME).read_bytes() == salt
+    a = ig.public_id(key, salt)
+    assert a == ig.public_id(key, salt) and a != ig.public_id(key, b"x" * 32)
+    import hashlib
+    assert a != "d" + hashlib.sha256(("tbw-status|" + key).encode()).hexdigest()[:12]      # not the old unsalted hash
+    ig._SALTS.clear()                                   # "restart": same file, same ids
+    assert ig.load_salt(tmp_path) == salt
+    (tmp_path / ig.SALT_NAME).write_bytes(b"short")     # corrupt: regenerated, still 32 bytes
+    ig._SALTS.clear()
+    assert len(ig.load_salt(tmp_path)) == 32
+
+
+def test_salt_unwritable_falls_back_to_memory(tmp_path):
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    salt = ig.load_salt(blocker / "sub")                # parent is a file: cannot create
+    assert len(salt) == 32 and ig.load_salt(blocker / "sub") == salt
+
+
+def test_names_redacted_and_sanitised():
+    st = ig.build_status([dev("a", "Buds AA:BB:CC:DD:EE:FF <b>"), dev("b", "<>&")], Cfg())
+    names = [r["name"] for r in st["devices"]]
+    assert "AA:BB" not in names[0] and "<" not in names[0] and "[mac]" in names[0]
+    assert names[1] == "?"
+
+
+def test_connection_cap_and_deadline(api, monkeypatch):
+    held = [socket.create_connection(("127.0.0.1", api.port), timeout=3) for _ in range(ig.MAX_CONNECTIONS)]
+    try:
+        import time
+        time.sleep(0.3)
+        extra = socket.create_connection(("127.0.0.1", api.port), timeout=3)
+        extra.sendall(b"GET /api/v1/health HTTP/1.0\r\n\r\n")
+        assert extra.recv(100) == b""                     # closed without an answer
+        extra.close()
+    finally:
+        for c in held:
+            c.close()
+    import time
+    time.sleep(0.5)
+    assert request(api.port)[0] == 200                    # slots are released
+    assert api._server.request_queue_size == 16
+
+
+def test_request_deadline_cuts_slow_client(monkeypatch):
+    monkeypatch.setattr(ig, "REQUEST_DEADLINE_S", 0.5)
+    a = ig.LocalApi()
+    assert a.start(0)
+    try:
+        c = socket.create_connection(("127.0.0.1", a.port), timeout=4)
+        c.sendall(b"GET /api")                            # never finishes
+        assert c.recv(10) == b""
+        c.close()
+    finally:
+        a.stop()
+
+
+def test_exclusive_addr_use_set_when_available(monkeypatch):
+    seen = []
+    real = socket.socket.setsockopt
+    monkeypatch.setattr(ig.socket, "SO_EXCLUSIVEADDRUSE", 0x4, raising=False)     # 0x4 = SO_REUSEADDR-like no-op value
+
+    def spy(self, level, opt, val, *rest):
+        seen.append((level, opt, val))
+        if opt != 0x4:
+            real(self, level, opt, val, *rest)
+    monkeypatch.setattr(socket.socket, "setsockopt", spy)
+    a = ig.LocalApi()
+    try:
+        assert a.start(0)
+    finally:
+        a.stop()
+    assert (socket.SOL_SOCKET, 0x4, 1) in seen
+
+
+def test_cors_corp_header(api):
+    assert request(api.port)[1]["Cross-Origin-Resource-Policy"] == "same-origin"
+    assert request(api.port, path="/nope")[1]["Cross-Origin-Resource-Policy"] == "same-origin"
+
+
+def test_pid_and_periodic_refresh(tmp_path, monkeypatch):
+    _cfg, c, path = make(tmp_path)
+    c.update([dev()])
+    assert json.loads(path.read_text(encoding="utf-8"))["pid"] == os.getpid()
+    calls = []
+    real = ig.write_atomic
+    monkeypatch.setattr(ig, "write_atomic", lambda *a: (calls.append(1), real(*a)))
+    c.update([dev()])
+    assert calls == []
+    c._last_write -= ig.REFRESH_S + 1                   # five minutes pass with no change
+    c.update([dev()])
+    assert len(calls) == 1
+
+
+def stamped(tmp_path, age_s, updated=None):
+    from datetime import datetime, timedelta
+    ts = updated or (datetime.now().astimezone() - timedelta(seconds=age_s)).isoformat(timespec="seconds")
+    (tmp_path / "status.json").write_text(json.dumps({"schema": 1, "updated": ts, "devices": []}), encoding="utf-8")
+    return ig.read_status_for_cli(tmp_path, cfg_file(tmp_path, True))
+
+
+def test_cli_stale_or_unparsable_exit_2(tmp_path):
+    assert stamped(tmp_path, 60)[1] == 0
+    text, code = stamped(tmp_path, ig.STALE_AFTER_S + 60)
+    assert code == 2 and json.loads(text) == {"schema": 1, "devices": []}
+    assert stamped(tmp_path, 0, updated="garbage")[1] == 2
+
+
+def test_cli_read_capped(tmp_path):
+    big = json.dumps({"schema": 1, "devices": [], "pad": "x" * (ig.CLI_MAX_BYTES + 10)})
+    (tmp_path / "status.json").write_text(big, encoding="utf-8")
+    assert ig.read_status_for_cli(tmp_path, cfg_file(tmp_path, True))[1] == 2
+
+
+def test_no_fsync(tmp_path, monkeypatch):
+    monkeypatch.setattr(os, "fsync", lambda fd: pytest.fail("fsync called"))
+    ig.write_atomic(tmp_path / "status.json", b"{}")
+
+
+def test_old_tmp_files_cleaned_on_start(tmp_path):
+    import time
+    old, new, other = tmp_path / "status.old.tmp", tmp_path / "status.new.tmp", tmp_path / "keep.tmp"
+    for p in (old, new, other):
+        p.write_text("x")
+    t = time.time() - 2 * 3600
+    os.utime(old, (t, t))
+    os.utime(other, (t, t))
+    _cfg, c, _path = make(tmp_path)
+    c.update([dev()])
+    assert not old.exists() and new.exists() and other.exists()
+
+
+def test_no_unlink_when_both_off_and_already_removed(tmp_path, monkeypatch):
+    cfg, c, path = make(tmp_path, status_json_enabled=False)
+    c.update([dev()])                                   # first time: removes any leftover
+    calls = []
+    real = Path.unlink
+    monkeypatch.setattr(Path, "unlink", lambda self, *a, **k: (calls.append(1), real(self, *a, **k)))
+    c.update([dev()])
+    c.update([dev()])
+    assert calls == []
+    cfg.d["status_json_enabled"] = True
+    c.update([dev()])
+    assert path.exists()
+    cfg.d["status_json_enabled"] = False
+    c.sync()
+    assert not path.exists()                            # written again, so it is removed again

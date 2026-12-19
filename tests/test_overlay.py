@@ -280,14 +280,14 @@ def test_settings_page_nodes_and_busy_row(qapp):
     assert [o.label for o in m.find("overlay_seconds").options()] == ["3 s", "5 s", "10 s"]
     assert "fullscreen" in m.find("overlay_hotkey_enabled").tip().lower()
     note = m.find("overlay_in_use")
-    assert not note.visible() and not note.enabled()
+    assert not note.visible()
     busy[0] = True
     assert note.visible()
     m.find("overlay_hotkey_enabled").set(False)
-    m.find("overlay_hotkey").set("Win+Alt+B")
+    m.find("overlay_hotkey").set("Ctrl+Shift+Alt+B")
     m.find("overlay_seconds").set(3)
     m.find("overlay_corner").set("bottom-left")
-    assert calls == [("overlay_hotkey_enabled", False), ("overlay_hotkey", "Win+Alt+B"), ("overlay_seconds", 3),
+    assert calls == [("overlay_hotkey_enabled", False), ("overlay_hotkey", "Ctrl+Shift+Alt+B"), ("overlay_seconds", 3),
                      ("overlay_corner", "bottom-left")]
 
 

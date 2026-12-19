@@ -45,7 +45,7 @@ def test_installer_iss_app_id_matches_product_code():
     assert "AppId={{7B1E4C52-3A9D-4F68-9C0E-5D2A8F6B13E7}" in iss and "PrivilegesRequired=lowest" in iss
 
 
-@pytest.mark.parametrize("v", ["1.2", "v1.2.3", "1.2.3-beta", ""])
+@pytest.mark.parametrize("v", ["1.2", "v1.2.3", "1.2.3-beta", "", "1.20.0\n", "\u0661.\u0662.\u0663"])
 def test_rejects_bad_versions(tmp_path, v):
     with pytest.raises(ValueError):
         pm.write_all(v, pm.parse_sums(SUMS), root=tmp_path)
@@ -54,3 +54,112 @@ def test_rejects_bad_versions(tmp_path, v):
 def test_missing_asset(tmp_path):
     with pytest.raises(ValueError):
         pm.write_all("1.21.0", pm.parse_sums(SUMS), root=tmp_path)
+
+
+def test_parse_sums_duplicate_name_raises():
+    with pytest.raises(ValueError):
+        pm.parse_sums(SUMS + SUMS)
+
+
+@pytest.mark.parametrize("raw, want", [("1.20.0", "1.20.0"), ("v1.20.0", "1.20.0"), ("vv1.20.0", None),
+                                       ("1.20.0\n", None), ("\u0661.\u0662.\u0663", None), ("1.20", None)])
+def test_clean_version(raw, want):
+    if want is None:
+        with pytest.raises(ValueError):
+            pm.clean_version(raw)
+    else:
+        assert pm.clean_version(raw) == want
+
+
+def test_real_verifier_rejects_garbage_signature():
+    assert pm.verify_signature(SUMS.encode(), b"not a signature") is False
+
+
+@pytest.fixture
+def fake_root(tmp_path, monkeypatch):
+    monkeypatch.setattr(pm, "ROOT", tmp_path)
+    return tmp_path
+
+
+@pytest.fixture
+def sums_files(tmp_path):
+    s, g = tmp_path / "SHA256SUMS.txt", tmp_path / "SHA256SUMS.txt.sig"
+    s.write_bytes(SUMS.encode())
+    g.write_bytes(b"sig")
+    return s, g
+
+
+def _no_gh(*a, **k):
+    raise AssertionError("gh must not be called")
+
+
+def _packaging_exists(root):
+    return (root / "packaging").exists()
+
+
+def test_main_valid_signature_writes(fake_root, sums_files, monkeypatch, capsys):
+    s, g = sums_files
+    seen = {}
+    def ok(sums, sig):
+        seen["args"] = (sums, sig)
+        return True
+    monkeypatch.setattr(pm, "verify_signature", ok)
+    assert pm.main(["v1.20.0", "--sums", str(s), "--sig", str(g)]) == 0
+    assert seen["args"] == (SUMS.encode(), b"sig")
+    assert (fake_root / "packaging/scoop/taskbar-battery-widget.json").exists()
+
+
+def test_main_bad_signature_writes_nothing(fake_root, sums_files, monkeypatch, capsys):
+    s, g = sums_files
+    monkeypatch.setattr(pm, "verify_signature", lambda sums, sig: False)
+    assert pm.main(["1.20.0", "--sums", str(s), "--sig", str(g)]) == 1
+    assert not _packaging_exists(fake_root)
+    assert "signature" in capsys.readouterr().err
+
+
+def test_main_sums_without_sig_fails(fake_root, sums_files, monkeypatch):
+    s, _ = sums_files
+    called = []
+    monkeypatch.setattr(pm, "verify_signature", lambda sums, sig: called.append(1) or True)
+    assert pm.main(["1.20.0", "--sums", str(s)]) == 1
+    assert called == [] and not _packaging_exists(fake_root)
+
+
+def test_main_no_verify_warns_and_skips(fake_root, sums_files, monkeypatch, capsys):
+    s, _ = sums_files
+    monkeypatch.setattr(pm, "verify_signature", lambda sums, sig: pytest.fail("verifier must not run"))
+    assert pm.main(["1.20.0", "--sums", str(s), "--no-verify"]) == 0
+    assert "WARNING" in capsys.readouterr().err
+    assert (fake_root / "packaging/scoop/taskbar-battery-widget.json").exists()
+
+
+def test_main_download_verifies_both_assets(fake_root, monkeypatch):
+    calls = []
+    def fake_run(cmd, check, capture_output):
+        calls.append(cmd)
+        name = cmd[cmd.index("-p") + 1]
+        assert cmd[cmd.index("-O") + 1] == "-"
+        class R:
+            stdout = SUMS.encode() if name == "SHA256SUMS.txt" else b"sig-bytes"
+        return R()
+    monkeypatch.setattr(pm.subprocess, "run", fake_run)
+    monkeypatch.setattr(pm, "verify_signature", lambda sums, sig: sums == SUMS.encode() and sig == b"sig-bytes")
+    assert pm.main(["1.20.0"]) == 0
+    assert [c[c.index("-p") + 1] for c in calls] == ["SHA256SUMS.txt", "SHA256SUMS.txt.sig"]
+    assert (fake_root / "packaging/winget/1.20.0/Gabrielfch.TaskbarBatteryWidget.yaml").exists()
+
+
+def test_main_download_bad_signature_writes_nothing(fake_root, monkeypatch):
+    class R:
+        stdout = SUMS.encode()
+    monkeypatch.setattr(pm.subprocess, "run", lambda cmd, check, capture_output: R())
+    monkeypatch.setattr(pm, "verify_signature", lambda sums, sig: False)
+    assert pm.main(["1.20.0"]) == 1
+    assert not _packaging_exists(fake_root)
+
+
+@pytest.mark.parametrize("v", ["1.20.0\n", "\u0661.\u0662.\u0663", "vv1.20.0", "1.20"])
+def test_main_bad_version_never_calls_gh(fake_root, monkeypatch, v):
+    monkeypatch.setattr(pm.subprocess, "run", _no_gh)
+    assert pm.main([v]) == 1
+    assert not _packaging_exists(fake_root)

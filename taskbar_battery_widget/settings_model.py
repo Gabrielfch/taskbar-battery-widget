@@ -98,6 +98,19 @@ class FormatHeader(Header):
             return tr(self.label_key)
 
 
+@dataclass(eq=False, kw_only=True)
+class Notice(Node):
+    """A warning paragraph: word-wrapped (never elided), warning colour, not focusable, not searchable."""
+    label_key: str
+    args: Callable[[], dict] = dict
+
+    def label(self) -> str:
+        try:
+            return tr(self.label_key, **self.args())
+        except Exception:  # noqa: BLE001
+            return tr(self.label_key)
+
+
 @dataclass
 class Option:
     """One entry of a Choice. `label` is already translated; `tip` is an optional short hint."""
@@ -203,7 +216,7 @@ class SettingsModel:
             return []
         hits: list[SearchHit] = []
         for node in self.walk():
-            if isinstance(node, (Separator, Header)) or not self._shown(node):
+            if isinstance(node, (Separator, Header, Notice)) or not self._shown(node):
                 continue
             label = _label_of(node)
             own = _fold(label)
@@ -485,7 +498,7 @@ def build_settings_model(cfg, cb: SettingsCallbacks) -> SettingsModel:
     def overlay_get(key: str, default):
         return _safe(lambda: cfg.get(key), default)
 
-    overlay = Page(id="overlay", title_key="ov_menu", icon="position",
+    overlay = Page(id="overlay", title_key="ov_menu", icon="overlay",
                    keywords=("hotkey", "shortcut", "game", "fullscreen", "battery", "popup"), children=[
         Toggle(id="overlay_hotkey_enabled", label_key="ov_enable", tip_key="ov_enable_tip",
                get=lambda: bool(overlay_get("overlay_hotkey_enabled", True)),
@@ -496,7 +509,8 @@ def build_settings_model(cfg, cb: SettingsCallbacks) -> SettingsModel:
                get=lambda: overlay_get("overlay_hotkey", OVERLAY_HOTKEYS[0]),
                set=lambda v: cb.set_overlay_option("overlay_hotkey", str(v)),
                keywords=("hotkey", "keys", "ctrl", "alt")),
-        Action(id="overlay_in_use", label_key="ov_in_use", run=lambda: None, enabled=lambda: False,
+        Notice(id="overlay_in_use", label_key="ov_in_use",
+               args=lambda: {"spec": overlay_get("overlay_hotkey", OVERLAY_HOTKEYS[0])},
                visible=lambda: bool(overlay_get("overlay_hotkey_enabled", True)) and _safe(cb.overlay_in_use, False)),
         Choice(id="overlay_seconds", label_key="ov_seconds",
                options=static_options(OVERLAY_SECONDS, lambda n: tr("ov_seconds_value", n=n)),
@@ -506,8 +520,6 @@ def build_settings_model(cfg, cb: SettingsCallbacks) -> SettingsModel:
                options=static_options(OVERLAY_CORNERS, lambda v: tr("ov_corner_" + v)),
                get=lambda: overlay_get("overlay_corner", OVERLAY_CORNERS[0]),
                set=lambda v: cb.set_overlay_option("overlay_corner", str(v))),
-        Action(id="overlay_fullscreen_note", label_key="ov_fullscreen_note", run=lambda: None,
-               enabled=lambda: False),
     ])
 
     def api_port() -> int:
@@ -526,12 +538,12 @@ def build_settings_model(cfg, cb: SettingsCallbacks) -> SettingsModel:
         cfg_toggle("status_json_enabled", "int_status_json", "int_status_json_tip", keywords=("file", "json")),
         Action(id="open_status_folder", label_key="int_open_folder", run=lambda: cb.open_status_folder()),
         cfg_toggle("local_api_enabled", "int_local_api", "int_local_api_tip", keywords=("http", "rest", "server")),
+        Notice(id="int_port_busy", label_key="int_port_busy", args=lambda: {"port": api_port()},
+                     visible=lambda: bool(_safe(lambda: cfg.get("local_api_enabled"), False))
+                     and bool(_safe(cb.api_busy, False))),
         Choice(id="local_api_port", label_key="int_api_port", options=api_port_options,
                get=lambda: str(api_port()), set=lambda v: cb.set_integration_option("local_api_port", int(v)),
                keywords=("port", "tcp"), visible=lambda: bool(_safe(lambda: cfg.get("local_api_enabled"), False))),
-        FormatHeader(id="int_port_busy", label_key="int_port_busy", args=lambda: {"port": api_port()},
-                     visible=lambda: bool(_safe(lambda: cfg.get("local_api_enabled"), False))
-                     and bool(_safe(cb.api_busy, False))),
         Action(id="copy_api_url", label_key="int_copy_url", run=lambda: cb.copy_api_url(),
                keywords=("url", "clipboard"),
                visible=lambda: bool(_safe(lambda: cfg.get("local_api_enabled"), False))),
