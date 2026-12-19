@@ -14,8 +14,8 @@ from taskbar_battery_widget.models import Device
 from taskbar_battery_widget.remaining import format_remaining, remaining_label
 from taskbar_battery_widget.tray import TrayController
 
-ALL = ["en", "es", "pt", "fr", "ru", "zh", "ja"]
-NEW = ["pt", "fr", "ru", "zh", "ja"]
+ALL = ["en", "es", "pt", "fr", "ru", "zh", "ja", "de", "it", "ko", "pl", "tr"]
+NEW = ["pt", "fr", "ru", "zh", "ja", "de", "it", "ko", "pl", "tr"]
 _PH = re.compile(r"\{(\w+)\}")
 
 
@@ -52,7 +52,8 @@ def test_every_text_formats_with_its_placeholders(lang):
 @pytest.mark.parametrize("code,expected", [
     ("pt-BR", "pt"), ("pt_PT", "pt"), ("fr-CA", "fr"), ("ru-RU", "ru"), ("zh-CN", "zh"),
     ("zh-Hans", "zh"), ("zh-SG", "zh"), ("zh_CN", "zh"), ("ja-JP", "ja"), ("es-MX", "es"),
-    ("en-GB", "en"), ("de-DE", "en"), ("", "en"), (None, "en")])
+    ("en-GB", "en"), ("de-DE", "de"), ("it-IT", "it"), ("ko-KR", "ko"), ("pl-PL", "pl"),
+    ("tr-TR", "tr"), ("nl-NL", "en"), ("", "en"), (None, "en")])
 def test_detection(code, expected):
     assert i18n.normalize_language(code) == expected
 
