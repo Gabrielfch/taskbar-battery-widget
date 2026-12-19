@@ -13,6 +13,11 @@ STRINGS = {
     "ru": {"eb_parts": "Л {l} · П {r} · Кейс {c}"},
     "zh": {"eb_parts": "左 {l} · 右 {r} · 充电盒 {c}"},
     "ja": {"eb_parts": "左 {l} · 右 {r} · ケース {c}"},
+    "de": {"eb_parts": "L {l} · R {r} · Etui {c}"},
+    "it": {"eb_parts": "S {l} · D {r} · Custodia {c}"},
+    "ko": {"eb_parts": "왼쪽 {l} · 오른쪽 {r} · 케이스 {c}"},
+    "pl": {"eb_parts": "L {l} · P {r} · Etui {c}"},
+    "tr": {"eb_parts": "Sol {l} · Sağ {r} · Kutu {c}"},
 }
 
 
