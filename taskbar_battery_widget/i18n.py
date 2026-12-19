@@ -1895,6 +1895,10 @@ LANGUAGES = {"es": "Español", "en": "English", "pt": "Português", "fr": "Fran�
 FALLBACK_LANGUAGE = "en"
 _TABLES = {"en": EN, "es": ES, "pt": PT, "fr": FR, "ru": RU, "zh": ZH, "ja": JA}
 
+from .i18n_alerts import STRINGS as _ALERT_STRINGS  # noqa: E402 - extra strings live in their own module
+for _code, _extra in _ALERT_STRINGS.items():
+    _TABLES[_code].update(_extra)
+
 # Per-language number/date conventions (used by the statistics window).
 # code -> (order of day "d", month "m", year "y", separator); missing = English (m/d/y, "/").
 DATE_STYLE = {"es": ("dmy", "/"), "pt": ("dmy", "/"), "fr": ("dmy", "/"), "ru": ("dmy", "."),

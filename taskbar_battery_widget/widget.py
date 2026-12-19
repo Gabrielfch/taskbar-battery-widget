@@ -19,6 +19,7 @@ from . import custom_icons
 from . import halftone
 from . import taskbar
 from . import taskbar_child
+from .alerts import threshold_for
 from .colors import (TASKBAR_BASE, band_color, battery_color, ensure_contrast, pill_tint, row_style, separator_color,
                      taskbar_base)
 from .config import FLOATING_ANCHORS, PILL_STYLES, UI_SCALES
@@ -407,8 +408,11 @@ class TaskbarWidget(QWidget):
         short = name if len(name) <= PILL_NAME_MAX else name[:PILL_NAME_MAX - 1].rstrip() + "…"
         return short + " "
 
+    def _threshold(self, dev) -> int:
+        """Low-battery level of this device (its own or the global one), the same the alerts use."""
+        return threshold_for(self._cfg, dev) if dev is not None else int(self._cfg_get("low_threshold", 20))
+
     def _rebuild(self) -> None:
-        threshold = int(self._cfg_get("low_threshold", 20))
         show_disc = bool(self._cfg_get("show_disconnected", False))
         hidden = self.hidden_ids()
         pills: list[_Pill] = []
@@ -453,6 +457,7 @@ class TaskbarWidget(QWidget):
                 if left:
                     tip += f"\n{left}"
                 tip += f"\n{kind_name}"
+                threshold = self._threshold(d)
                 st = row_style(d, threshold, self._pill_dark(), self._color_mode() == "levels")
                 alert = st.alert
                 if alert:
@@ -521,8 +526,7 @@ class TaskbarWidget(QWidget):
         """Level colour of a pill, or None when it has no reading / colours are off."""
         if self._color_mode() == "mono" or pill.level is None:
             return None
-        return battery_color(pill.level, pill.charging, int(self._cfg_get("low_threshold", 20)),
-                             self._pill_dark())
+        return battery_color(pill.level, pill.charging, self._threshold(pill.device), self._pill_dark())
 
     def _ui_pct(self) -> int:
         """Config ui_scale (90 / 100 / 115 / 130); anything else counts as 100."""
@@ -987,7 +991,7 @@ class TaskbarWidget(QWidget):
             parts = [t for t in pill.tooltip.split(chr(10)) if t]
             content = PopupContent(parts[0] if parts else "", parts[1:])
         else:
-            content = build_popup_content(pill.device, int(self._cfg_get("low_threshold", 20)),
+            content = build_popup_content(pill.device, self._threshold(pill.device),
                                           remaining=remaining_text(pill.device, self._rates))
         if self._popup is None:
             self._popup = HoverPopup()

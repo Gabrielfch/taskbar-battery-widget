@@ -1091,6 +1091,16 @@ def draw_bell(painter: QPainter, rect: QRectF, color: QColor, _flag: bool = True
     painter.restore()
 
 
+def draw_bell_off(painter: QPainter, rect: QRectF, color: QColor, _flag: bool = True) -> None:
+    """Bell with a slash: alerts muted."""
+    _stroked(painter, rect, color)
+    _poly(painter, [(5, 17), (7, 15), (7, 10), (9, 6.5), (12, 5.5), (15, 6.5), (17, 10), (17, 15), (19, 17)],
+          close=True)
+    _poly(painter, [(10, 20), (14, 20)])
+    _poly(painter, [(4, 4), (20, 20)])
+    painter.restore()
+
+
 def draw_doc(painter: QPainter, rect: QRectF, color: QColor, _flag: bool = True) -> None:
     _stroked(painter, rect, color)
     _rr(painter, 5, 3, 14, 18, 2)
@@ -1124,7 +1134,7 @@ def draw_search(painter: QPainter, rect: QRectF, color: QColor, _flag: bool = Tr
 
 
 _GLYPHS = {"search": draw_search, "chevron_right": draw_chevron_right, "chevron_down": draw_chevron_down,
-           "chevron_up": draw_chevron_up, "back": draw_back, "sources": draw_sources, "alerts": draw_bell,
+           "chevron_up": draw_chevron_up, "back": draw_back, "sources": draw_sources, "alerts": draw_bell, "bell_off": draw_bell_off,
            "logs": draw_doc, "personalization": draw_palette, "position": draw_pin}
 
 

@@ -11,6 +11,7 @@ from PySide6.QtGui import QCursor, QGuiApplication
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from . import aliases
+from . import alerts
 from . import animation
 from . import colors
 from . import halftone
@@ -181,7 +182,7 @@ class TrayController(QObject):
     def _build_settings(self):
         """The Settings tree shown inside the device panel (see settings_model / settings_view)."""
         return build_settings_model(self._cfg, SettingsCallbacks(
-            set_bool=self._set_bool, set_threshold=self._set_threshold,
+            set_bool=self._set_bool, set_threshold=self._set_threshold, set_value=self._set_value,
             set_palette=self._set_palette, set_icon_style=self._set_icon_style,
             set_panel_size=self._set_panel_size, set_animations=self._set_animations,
             set_app_theme=self._set_app_theme, set_pill_style=self._set_pill_style,
@@ -390,6 +391,10 @@ class TrayController(QObject):
             aliases_ = dict(cfg.get("device_aliases"))
             if aliases_.pop(key, None) is not None:
                 cfg.set("device_aliases", aliases_)
+            for setting in ("device_thresholds", "alert_mutes"):
+                own = dict(cfg.get(setting))
+                if own.pop(key, None) is not None:
+                    cfg.set(setting, own)
             icons_ = dict(cfg.get("custom_icons_device"))
             if icons_.pop(key, None) is not None:
                 cfg.set("custom_icons_device", icons_)
@@ -410,6 +415,39 @@ class TrayController(QObject):
         custom_icons.cleanup_unused(set(cfg.get("custom_icons_kind").values())
                                     | set(cfg.get("custom_icons_device").values()))
         self.device_forgotten.emit(key, bool(delete_log))       # history first: the refresh below must not re-add it
+        self._appearance_changed()
+
+    def _alert_info(self, key: str):
+        """(own threshold or None, global threshold) of a device, for the row menu."""
+        own = self._cfg.get("device_thresholds").get(key)
+        return (own if isinstance(own, int) else None), int(self._cfg.get("low_threshold"))
+
+    def _on_alert_threshold(self, key: str, pct: int) -> None:
+        """Row menu: own low-battery threshold for a device (0 = back to the global one)."""
+        if not isinstance(key, str) or not key:
+            return
+        own = dict(self._cfg.get("device_thresholds"))
+        if pct:
+            own[key] = int(pct)
+        else:
+            own.pop(key, None)
+        try:
+            self._cfg.set("device_thresholds", own)
+        except ValueError:
+            log.exception("could not save the device threshold")
+            return
+        self._appearance_changed()
+        self.settings_changed.emit()        # the pills re-colour with the new level
+
+    def _on_alert_mute(self, key: str, mode: str) -> None:
+        """Row menu: mute the alerts of a device until it is charged / for one hour / unmute."""
+        if not isinstance(key, str) or not key:
+            return
+        try:
+            alerts.set_mute(self._cfg, key, mode, time.time())
+        except ValueError:
+            log.exception("could not save the alert mute")
+            return
         self._appearance_changed()
 
     def _on_order(self, order: list) -> None:
@@ -452,6 +490,9 @@ class TrayController(QObject):
             self._panel.icon_reset_requested.connect(self._on_icon_reset)
             self._panel.forget_requested.connect(self._on_forget)
             self._panel.order_changed.connect(self._on_order)
+            self._panel.alert_threshold_requested.connect(self._on_alert_threshold)
+            self._panel.alert_mute_requested.connect(self._on_alert_mute)
+            self._panel.set_alert_info_fn(self._alert_info)
             self._panel.set_log_exists_fn(self._has_detail_files)
             self._panel.open_log_requested.connect(self.open_detail_log_requested)
             self._panel.refresh_requested.connect(self.refresh_requested)
@@ -472,8 +513,9 @@ class TrayController(QObject):
     def _push_model(self, p) -> None:
         model = build_panel_model(
             self._devices, visibility.hidden_keys(self._cfg), bool(self._cfg.get("show_disconnected")),
-            int(self._cfg.get("low_threshold")), self._ui_dark(), self._cfg.get("color_mode") != "mono", radio_on=self._radio_on,
-            rates=self._rates, order=device_order.order_keys(self._cfg))
+            lambda d: alerts.threshold_for(self._cfg, d), self._ui_dark(), self._cfg.get("color_mode") != "mono",
+            radio_on=self._radio_on, rates=self._rates, order=device_order.order_keys(self._cfg),
+            muted=alerts.muted_keys(self._cfg, time.time()))
         p.set_model(model, self._detail_keys())
 
     def open_panel(self, anchor=None) -> None:
@@ -585,6 +627,11 @@ class TrayController(QObject):
             self.ui_settings_changed.emit()     # layout only: no device rescan
         else:
             self.settings_changed.emit()
+
+    def _set_value(self, key: str, value) -> None:
+        """Generic config setter for the settings tree (validated by Config); same effect as a toggle."""
+        self._cfg.set(key, value)
+        self.settings_changed.emit()
 
     def _set_animations(self, mode: str) -> None:
         self._cfg.set("animations", str(mode))
@@ -774,7 +821,7 @@ class TrayController(QObject):
         if lowest is not None and self._cfg.get("color_mode") != "mono":
             low_dev = next(d for d in vis if d.connected and d.battery == lowest
                            and not getattr(d, "stale", False))
-            color = battery_color(lowest, bool(low_dev.charging), int(self._cfg.get("low_threshold")),
+            color = battery_color(lowest, bool(low_dev.charging), alerts.threshold_for(self._cfg, low_dev),
                                   self._dark)
         self._tray.setIcon(make_tray_icon(lowest, self._dark, color))
         tip = tr("app_name")
@@ -805,7 +852,8 @@ class TrayController(QObject):
         if action is not None:
             action()
 
-    def notify(self, title: str, body: str, info: bool = False) -> None:
+    def notify(self, title: str, body: str, info: bool = False, on_click=None) -> None:
         self._click_action = None
         icon = QSystemTrayIcon.MessageIcon.Information if info else QSystemTrayIcon.MessageIcon.Warning
         self._tray.showMessage(title, body, icon, 8000)
+        self._click_action = on_click       # a click on the balloon runs it (alerts: open the panel)
