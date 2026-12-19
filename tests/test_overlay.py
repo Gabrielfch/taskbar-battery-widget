@@ -81,6 +81,13 @@ def test_register_and_unregister(qapp, fake_u32):
     assert fake_u32.unregistered == [hk.HOTKEY_ID]
 
 
+def test_register_without_qapp_reserves_nothing(fake_u32, monkeypatch):
+    monkeypatch.setattr(hk.QCoreApplication, "instance", staticmethod(lambda: None))
+    m = hk.HotkeyManager()
+    assert m.register("Ctrl+Alt+B") is False
+    assert fake_u32.registered == [] and not m.registered
+
+
 def test_register_failure_is_false_and_harmless(qapp, fake_u32):
     fake_u32.ok = False
     m = hk.HotkeyManager()
@@ -295,4 +302,4 @@ def test_overlay_strings_complete_and_consistent():
             assert text.strip() and set(ph.findall(text)) == set(ph.findall(en[k])), (lang, k)
             assert i18n._TABLES[lang][k] == text
     for k in ("ov_enable", "ov_in_use"):
-        assert len({t[k] for t in i18n_overlay.STRINGS.values()}) == 7
+        assert len({t[k] for t in i18n_overlay.STRINGS.values()}) == len(i18n.LANGUAGES)

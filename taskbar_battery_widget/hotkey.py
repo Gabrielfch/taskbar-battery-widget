@@ -132,6 +132,9 @@ class HotkeyManager(QObject):
         if parsed is None or sys.platform != "win32":
             return False
         mods, vk = parsed
+        app = QCoreApplication.instance()
+        if app is None:
+            return False                # nothing could deliver WM_HOTKEY: don't reserve the combination
         try:
             ok = bool(_user32().RegisterHotKey(None, HOTKEY_ID, mods | MOD_NOREPEAT, vk))
         except Exception:  # noqa: BLE001
@@ -139,10 +142,8 @@ class HotkeyManager(QObject):
             return False
         if not ok:
             return False                # the combination belongs to another app
-        app = QCoreApplication.instance()
-        if app is not None:
-            self._filter = _Filter(self.pressed.emit)
-            app.installNativeEventFilter(self._filter)
+        self._filter = _Filter(self.pressed.emit)
+        app.installNativeEventFilter(self._filter)
         self._spec = format_spec(mods, vk)
         return True
 

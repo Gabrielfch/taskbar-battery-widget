@@ -182,7 +182,7 @@ def test_strings_parity():
     import re
     ph = lambda s: set(re.findall(r"\{(\w+)\}", s))
     en = i18n_earbuds.STRINGS["en"]
-    assert set(i18n_earbuds.STRINGS) == {"en", "es", "pt", "fr", "ru", "zh", "ja"}
+    assert set(i18n_earbuds.STRINGS) == set(i18n.LANGUAGES)
     for lang, t in i18n_earbuds.STRINGS.items():
         assert set(t) == set(en) and all(k.startswith("eb_") for k in t)
         assert all(ph(t[k]) == ph(en[k]) for k in en)
