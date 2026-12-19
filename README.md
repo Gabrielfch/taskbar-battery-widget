@@ -16,6 +16,11 @@ Get one of these from the [Releases page](https://github.com/Gabrielfch/taskbar-
 - `TaskbarBatteryWidget-Setup-x.y.z.exe`: per-user installer (no admin rights), optional start with Windows.
 - `TaskbarBatteryWidget-portable-x.y.z.exe`: single file, no installation; just run it.
 
+With [Scoop](https://scoop.sh) (portable build, checksum checked by Scoop):
+```powershell
+scoop install https://raw.githubusercontent.com/Gabrielfch/taskbar-battery-widget/main/packaging/scoop/taskbar-battery-widget.json
+```
+
 The builds are unsigned, so Windows SmartScreen may warn. Choose **More info -> Run anyway**.
 
 Verify the download against `SHA256SUMS.txt` from the same release:
