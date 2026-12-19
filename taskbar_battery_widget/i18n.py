@@ -1895,6 +1895,27 @@ LANGUAGES = {"es": "Español", "en": "English", "pt": "Português", "fr": "Fran�
 FALLBACK_LANGUAGE = "en"
 _TABLES = {"en": EN, "es": ES, "pt": PT, "fr": FR, "ru": RU, "zh": ZH, "ja": JA}
 
+
+def _merge_feature_strings() -> None:
+    """Feature modules keep their strings in `i18n_<feature>.STRINGS = {lang: {key: text}}`.
+
+    Each module is merged into the tables above; a key may not be defined twice.
+    """
+    from . import i18n_alerts, i18n_earbuds, i18n_integrations, i18n_overlay
+
+    for mod in (i18n_alerts, i18n_overlay, i18n_integrations, i18n_earbuds):
+        for lang, table in mod.STRINGS.items():
+            target = _TABLES.get(lang)
+            if target is None:
+                continue
+            clash = set(table) & set(target)
+            if clash:
+                raise RuntimeError(f"duplicate i18n keys in {mod.__name__}: {sorted(clash)}")
+            target.update(table)
+
+
+_merge_feature_strings()
+
 # Per-language number/date conventions (used by the statistics window).
 # code -> (order of day "d", month "m", year "y", separator); missing = English (m/d/y, "/").
 DATE_STYLE = {"es": ("dmy", "/"), "pt": ("dmy", "/"), "fr": ("dmy", "/"), "ru": ("dmy", "."),
