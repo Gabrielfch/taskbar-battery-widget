@@ -257,7 +257,7 @@ def test_tray_menu_structure(qapp, tmp_path):
     root = tray._settings.root
     assert root.title() == "Configuración"
     kids = [c.title() if hasattr(c, "title") else c.label() for c in root.children]
-    assert kids == ["Fuentes", "Alertas", "Registros", "Iniciar con Windows", "Personalización",
+    assert kids == ["Fuentes", "Alertas", "Registros", "Integraciones", "Iniciar con Windows", "Personalización",
                     "Superposición", "Tutorial", "Novedades"]
     pages = {c.id: c for c in root.children if hasattr(c, "title")}
     assert [c.label() for c in pages["sources"].children] == ["2.4 GHz y USB", "Bluetooth", "Activar dongles Razer sin Synapse", "Lectores beta (dispositivos experimentales)"]
