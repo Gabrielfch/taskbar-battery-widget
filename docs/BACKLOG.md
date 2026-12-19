@@ -23,6 +23,7 @@ Ordered by delivery sequence (dependencies first, small wins early, largest/risk
 | 15 ✅ | Replace the deprecated `QDragMoveEvent` constructor in the device-order test (warning only) — **urgency: very low** | — | S | — | 1.19.0 |
 | 16 ✅ | Logitech wired + receiver: once `unit_links` knows a unit, drop the stale wired-only entry (seen before the receiver link was learned) from *Known devices* automatically, carrying its alias/icon if the receiver entry has none (G915 X LS, issue #9) — **urgency: low** | issue #9 | S–M | — | 1.19.0 |
 | 17 ✅ | Switch for beta readers in *Settings ▸ Sources* (today only `"beta_readers": true` in `config.json`) — **urgency: medium** (testers of beta readers need it) | issue #9 | S | — | 1.19.0 |
+| 21 ✅ | Global hotkey (Ctrl+Alt+B) + click-through game overlay with all levels for 5 s | competitor review | M–L | — | 1.22.0 |
 
 ---
 
