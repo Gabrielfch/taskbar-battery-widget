@@ -68,3 +68,16 @@ Rules
   notes) is ignored and `charging` is always false. Observed on one unit: `04` with a nearly empty battery,
   `25` after a battery swap.
 - The first reply (or its absence) per run is logged once at INFO as hex for diagnosis.
+
+## Beta reader: earbuds via Google Fast Pair adverts (`fastpair.py`, `ble_adverts.py`)
+- Experimental and off by default: the advert watcher only runs while beta readers AND the Bluetooth source
+  are on; it is stopped when either is turned off and on quit. Without the flag it does no I/O.
+- Read-only by construction: ONE passive `BluetoothLEAdvertisementWatcher` (scanning mode PASSIVE). It never
+  connects, pairs, requests a scan response or writes anything; there is no GATT or HID access.
+- Only Service Data for UUID `0xFE2C` (AD type `0x16`) is parsed: "not discoverable" advert = flags byte, then
+  fields `0bLLLLTTTT` (account key filter 0/2, salt 1, battery 3/4). Battery = 3 bytes (left, right, case),
+  `0bSVVVVVVV` (S charging, V 0..100, `0x7F` unknown). Values 101..126, truncated or discoverable-mode
+  (model id only) adverts yield nothing.
+- A paired Bluetooth device whose 48-bit address matches an advert newer than 120 s gets its level and
+  charging state from it (lowest bud, else case) plus the three parts for the UI. Entries older than 10 min
+  are dropped. Addresses are held in memory only: never logged, never written to a file.
