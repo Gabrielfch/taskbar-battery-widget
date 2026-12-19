@@ -65,6 +65,10 @@ DEFAULTS = {
     "last_seen_version": "",        # "X.Y.Z" of the last version whose news were handled ("" = never)
     "tutorial_seen": False,         # the first-run tutorial was shown (finished or skipped)
     "razer_wake_hint_shown": False, # the one-time "Razer dongle not answering" notice was shown
+    "overlay_hotkey_enabled": True,  # global hotkey that shows the battery overlay (see hotkey.py / overlay.py)
+    "overlay_hotkey": "Ctrl+Alt+B", # one of OVERLAY_HOTKEYS
+    "overlay_seconds": 5,           # one of OVERLAY_SECONDS: how long the overlay stays up
+    "overlay_corner": "top-left",   # one of OVERLAY_CORNERS: corner of the monitor under the cursor
 }
 
 MAX_HIDDEN = 200
@@ -91,6 +95,9 @@ TASKBAR_ANCHORS = ("right", "left")
 FLOATING_ANCHORS = ("top-left", "top-center", "top-right", "middle-left", "middle-right",
                     "bottom-left", "bottom-center", "bottom-right")
 FULLSCREEN_PLACEMENTS = ("same", "floating") + FLOATING_ANCHORS
+OVERLAY_HOTKEYS = ("Ctrl+Alt+B", "Ctrl+Shift+B", "Ctrl+Alt+F12", "Win+Alt+B")
+OVERLAY_SECONDS = (3, 5, 10)
+OVERLAY_CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
 MAX_FLOATING = 16                   # entries in floating_positions
 MAX_OFFSET = 10000                  # |dx| and |dy| are clamped to this
 MONITOR_KEY_RE = re.compile(r"[0-9a-f#]{1,40}")
@@ -195,6 +202,12 @@ def _valid(key, value) -> bool:
     if key in ("floating_positions", "fullscreen_floating_positions"):
         return (isinstance(value, dict) and len(value) <= MAX_FLOATING
                 and all(_floating_entry(k, v) is not None for k, v in value.items()))
+    if key == "overlay_hotkey":
+        return isinstance(value, str) and value in OVERLAY_HOTKEYS
+    if key == "overlay_corner":
+        return isinstance(value, str) and value in OVERLAY_CORNERS
+    if key == "overlay_seconds":
+        return _is_int(value) and value in OVERLAY_SECONDS
     if key == "device_aliases":
         return (isinstance(value, dict) and len(value) <= MAX_ALIASES
                 and all(is_visibility_key(k) and isinstance(v, str) and 0 < len(v) <= MAX_ALIAS_LEN

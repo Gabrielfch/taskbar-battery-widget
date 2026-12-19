@@ -68,6 +68,9 @@ BlackShark V2 Pro 2.4 GHz dongle; it is reported to reset when the dongle is unp
   notifications, low threshold, start with Windows, quit).
 - UI in 7 languages (English, Spanish, Portuguese, French, Russian, Simplified Chinese, Japanese), following
   the Windows language by default; see [Languages](#languages).
+- Global hotkey (default `Ctrl+Alt+B`, configurable in *Settings > Overlay*) that shows every device's battery in a
+  click-through overlay for 3/5/10 s in a screen corner; it never takes focus. It works over windowed and
+  borderless-fullscreen apps, but not over games in exclusive fullscreen (DirectX), like the widget itself.
 - *About* window (tray menu): version, license, third-party notices, links, logs folder, copyable technical
   info, and *Check for updates* (manual, or optional once-a-day automatic check). Installed copies can
   download and install a new release after signature and SHA-256 verification; portable/source copies only open the release page.
