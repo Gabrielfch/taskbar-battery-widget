@@ -110,8 +110,8 @@ def test_panel_keeps_position_and_width(panel):
 def test_root_rows_and_title(panel):
     v = open_settings(panel)
     assert v.title_text() == "Settings"
-    assert list(v.rows()) == ["sources", "alerts", "logs", "start_with_windows", "personalization", "tutorial",
-                              "whats_new"]
+    assert list(v.rows()) == ["sources", "alerts", "logs", "start_with_windows", "personalization", "overlay",
+                              "tutorial", "whats_new"]
     assert all(r.height() >= dp.BTN_PX for r in v.rows().values())
     assert v.back_button().width() >= dp.BTN_PX and v.back_button().height() >= dp.BTN_PX
 

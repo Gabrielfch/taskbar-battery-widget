@@ -13,6 +13,8 @@ from .config import (ANIMATION_MODES, APP_THEMES, COLOR_PALETTES, FLOATING_ANCHO
                      PILL_FONT_WEIGHTS, PILL_STYLES, UI_SCALES)
 from .colors import palette_swatch
 from .i18n import LANGUAGES as I18N_LANGUAGES, tr
+from . import i18n_overlay  # noqa: F401 - registers the "ov_" strings
+from .config import OVERLAY_CORNERS, OVERLAY_HOTKEYS, OVERLAY_SECONDS
 
 DEFAULT_FLOATING_ANCHOR = "bottom-right"
 
@@ -49,6 +51,8 @@ class SettingsCallbacks:
     open_tutorial: Callable[[], None] = lambda: None                # the six-step tour
     open_whats_new: Callable[[], None] = lambda: None               # notes of the running version
     set_pill_option: Callable[[str, object], None] = lambda key, value: None    # pill look (no device rescan)
+    set_overlay_option: Callable[[str, object], None] = lambda key, value: None  # overlay_* config keys
+    overlay_in_use: Callable[[], bool] = lambda: False              # the hotkey is taken by another app
 
 
 # ------------------------------------------------------------------ nodes
@@ -453,6 +457,34 @@ def build_settings_model(cfg, cb: SettingsCallbacks) -> SettingsModel:
         position,
     ])
 
+    def overlay_get(key: str, default):
+        return _safe(lambda: cfg.get(key), default)
+
+    overlay = Page(id="overlay", title_key="ov_menu", icon="position",
+                   keywords=("hotkey", "shortcut", "game", "fullscreen", "battery", "popup"), children=[
+        Toggle(id="overlay_hotkey_enabled", label_key="ov_enable", tip_key="ov_enable_tip",
+               get=lambda: bool(overlay_get("overlay_hotkey_enabled", True)),
+               set=lambda v: cb.set_overlay_option("overlay_hotkey_enabled", bool(v)),
+               keywords=("hotkey", "keyboard", "game")),
+        Choice(id="overlay_hotkey", label_key="ov_shortcut",
+               options=static_options(OVERLAY_HOTKEYS, lambda v: v),
+               get=lambda: overlay_get("overlay_hotkey", OVERLAY_HOTKEYS[0]),
+               set=lambda v: cb.set_overlay_option("overlay_hotkey", str(v)),
+               keywords=("hotkey", "keys", "ctrl", "alt")),
+        Action(id="overlay_in_use", label_key="ov_in_use", run=lambda: None, enabled=lambda: False,
+               visible=lambda: bool(overlay_get("overlay_hotkey_enabled", True)) and _safe(cb.overlay_in_use, False)),
+        Choice(id="overlay_seconds", label_key="ov_seconds",
+               options=static_options(OVERLAY_SECONDS, lambda n: tr("ov_seconds_value", n=n)),
+               get=lambda: overlay_get("overlay_seconds", 5),
+               set=lambda v: cb.set_overlay_option("overlay_seconds", int(v))),
+        Choice(id="overlay_corner", label_key="ov_corner",
+               options=static_options(OVERLAY_CORNERS, lambda v: tr("ov_corner_" + v)),
+               get=lambda: overlay_get("overlay_corner", OVERLAY_CORNERS[0]),
+               set=lambda v: cb.set_overlay_option("overlay_corner", str(v))),
+        Action(id="overlay_fullscreen_note", label_key="ov_fullscreen_note", run=lambda: None,
+               enabled=lambda: False),
+    ])
+
     root = Page(id="root", title_key="menu_settings", children=[
         sources,
         alerts,
@@ -460,6 +492,7 @@ def build_settings_model(cfg, cb: SettingsCallbacks) -> SettingsModel:
         Toggle(id="start_with_windows", label_key="start_with_windows", get=startup_state,
                set=lambda v: cb.set_startup(bool(v)), keywords=("autostart", "startup", "boot", "login")),
         personalization,
+        overlay,
         Action(id="tutorial", label_key="tutorial_menu", run=lambda: cb.open_tutorial()),
         Action(id="whats_new", label_key="whatsnew_menu", run=lambda: cb.open_whats_new()),
     ])
