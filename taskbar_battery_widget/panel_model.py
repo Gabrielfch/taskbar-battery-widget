@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, replace
 
-from . import i18n
+from . import i18n, i18n_earbuds
 from .colors import RowStyle, row_style
 from .device_order import apply_order
 from .models import Device, visibility_key
@@ -39,6 +39,7 @@ class PanelRow:
     visible: bool           # False when the user hid it from the widget/tray
     status_text: str
     original_name: str = ""     # real name when the user gave the device an alias, else ""
+    parts_text: str = ""        # earbuds: "L 100 % - R 100 % - Case -" (also in status_text)
 
 
 @dataclass(frozen=True)
@@ -85,6 +86,9 @@ def _row(d: Device, hidden: set, threshold: int, dark: bool, by_level: bool, lan
         extra = remaining_text(d, rates, lang)
         if extra:
             status = f"{status} · {extra}"
+    parts = i18n_earbuds.parts_text(getattr(d, "parts", None), lang) if not radio_off else ""
+    if parts:
+        status = f"{status} · {parts}"
     return PanelRow(
         key=key, device_id=d.id, name=sanitize_name(d.name) or "?", kind=d.kind,
         link=getattr(d, "link", "bluetooth"), battery=d.battery, charging=bool(d.charging),
@@ -92,7 +96,8 @@ def _row(d: Device, hidden: set, threshold: int, dark: bool, by_level: bool, lan
         connected=bool(d.connected), style=row_style(d, threshold, dark, by_level),
         visible=key not in hidden,
         status_text=status,
-        original_name=sanitize_name(getattr(d, "original_name", "") or ""))
+        original_name=sanitize_name(getattr(d, "original_name", "") or ""),
+        parts_text=parts)
 
 
 def _row_sig(r: PanelRow) -> tuple:

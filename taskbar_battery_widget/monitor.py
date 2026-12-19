@@ -9,7 +9,7 @@ import warnings
 
 from PySide6.QtCore import QObject, Signal, Slot
 
-from . import razer_odessa, scanner, wireless
+from . import ble_adverts, razer_odessa, scanner, wireless
 from .charge import ChargeEstimator
 from .hid_win import GuardedCall
 
@@ -76,6 +76,7 @@ class DeviceMonitor(QObject):
 
     def stop(self):
         self._stopping = True
+        ble_adverts.stop()
         self._stop_evt.set()
         loop = self._loop
         if loop and not loop.is_closed():
@@ -276,7 +277,7 @@ class DeviceMonitor(QObject):
         """What the UI can show: includes idle and the age in whole minutes ("N min ago")."""
         now = time.time() if now is None else now
         return tuple((d.id, d.name, d.battery, d.connected, d.charging, d.link,
-                      bool(getattr(d, "idle", False)),
+                      bool(getattr(d, "idle", False)), getattr(d, "parts", None),
                       None if getattr(d, "updated", None) is None
                       else max(0, int((now - d.updated) // 60)))
                      for d in devices)
@@ -313,6 +314,17 @@ class DeviceMonitor(QObject):
             log.exception("device scan failed")
         return list(self._last_bt), False
 
+    def _earbuds(self, bt) -> list:
+        """Beta: Fast Pair left / right / case battery from passive BLE adverts (needs beta + Bluetooth)."""
+        try:
+            on = (self._cfg is not None and bool(self._cfg.get("beta_readers"))
+                  and self._bluetooth_enabled())
+            ble_adverts.set_enabled(on)
+            return ble_adverts.apply(bt) if on else bt
+        except Exception:
+            log.debug("earbuds adverts failed", exc_info=True)
+            return bt
+
     async def _cycle(self):
         bt, fresh = await self._scan_bluetooth()
         if fresh:
@@ -322,6 +334,7 @@ class DeviceMonitor(QObject):
                 if getattr(d, "link", "bluetooth") == "bluetooth":
                     d.charging = self._estimator.update(d.id, d.battery if d.connected else None, now)
             self._estimator.retain(d.id for d in bt)
+        bt = self._earbuds(bt)
         cached = self._filter_sources(self._last_wireless)
         first = wireless.merge_devices(bt, cached)              # Bluetooth first, never wait on HID
         if self._signature(first) != self._last_sig:

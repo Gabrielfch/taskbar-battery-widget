@@ -14,6 +14,7 @@ hiddenimports = collect_submodules("taskbar_battery_widget") + [
     "winrt.system",
     "winrt.windows.devices.enumeration",
     "winrt.windows.devices.bluetooth",
+    "winrt.windows.devices.bluetooth.advertisement",
     "winrt.windows.devices.radios",
     "winrt.windows.foundation",
     "winrt.windows.foundation.collections",
