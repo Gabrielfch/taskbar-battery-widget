@@ -1125,7 +1125,8 @@ def draw_search(painter: QPainter, rect: QRectF, color: QColor, _flag: bool = Tr
 
 _GLYPHS = {"search": draw_search, "chevron_right": draw_chevron_right, "chevron_down": draw_chevron_down,
            "chevron_up": draw_chevron_up, "back": draw_back, "sources": draw_sources, "alerts": draw_bell,
-           "logs": draw_doc, "personalization": draw_palette, "position": draw_pin}
+           "logs": draw_doc, "personalization": draw_palette, "position": draw_pin,
+           "integrations": draw_sources}
 
 
 def glyph_icon(name: str, size: int, color: QColor) -> QIcon:

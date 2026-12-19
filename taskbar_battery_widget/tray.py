@@ -98,6 +98,7 @@ class TrayController(QObject):
         self._devices = []
         self._radio_on = True
         self._rates: dict | None = None     # key -> Rates (time-left estimates)
+        self._integrations = None           # integrations.Integrations (set by app.py)
         self._dark = True
         self._tray = QSystemTrayIcon(self)
         self._menu = QMenu()
@@ -197,7 +198,10 @@ class TrayController(QObject):
             open_custom_icons=self.open_custom_icons,
             open_tutorial=lambda: self.open_tutorial(), open_whats_new=lambda: self.open_whats_new(),
             set_floating_anchor=self._set_floating_anchor, current_key=self._current_key,
-            icons_centered=self._icons_centered, monitor_has_taskbar=self._monitor_has_taskbar))
+            icons_centered=self._icons_centered, monitor_has_taskbar=self._monitor_has_taskbar,
+            set_integration_option=self._set_integration_option, copy_api_url=self.copy_api_url,
+            open_status_folder=self.open_status_folder,
+            api_busy=lambda: bool(getattr(self._integrations, "api_busy", False))))
 
     def _build_menu(self) -> None:
         m = self._menu
@@ -579,9 +583,37 @@ class TrayController(QObject):
         (self.ui_settings_changed if ui_only else self.settings_changed).emit()
         self._refresh_panel()
 
+    def set_integrations(self, controller) -> None:
+        self._integrations = controller
+
+    def _set_integration_option(self, key: str, value) -> None:
+        self._cfg.set(key, value)
+        if key == "local_api_port" and self._integrations is not None:
+            self._integrations.retry_api()
+        self.ui_settings_changed.emit()         # app.py re-syncs the file / server: no device rescan
+        self._refresh_panel()
+
+    def copy_api_url(self) -> None:
+        from . import integrations
+        QGuiApplication.clipboard().setText(integrations.api_url(self._cfg))
+        self.notify(tr("app_name"), tr("int_copied"), info=True)
+
+    def open_status_folder(self) -> None:
+        from . import integrations
+        folder = integrations.status_path().parent
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            log.exception("could not create the status.json folder")
+            return
+        self.open_path(folder)
+
     def _set_bool(self, key: str, value: bool) -> None:
         self._cfg.set(key, bool(value))
-        if key == "stack_devices":
+        if key in ("status_json_enabled", "local_api_enabled"):
+            self.ui_settings_changed.emit()     # app.py writes / removes the file and starts / stops the server
+            self._refresh_panel()
+        elif key == "stack_devices":
             self.ui_settings_changed.emit()     # layout only: no device rescan
         else:
             self.settings_changed.emit()

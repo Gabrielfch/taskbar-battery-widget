@@ -195,9 +195,11 @@ def test_tray_gear_shows_settings_page_and_keeps_panel(qapp, tmp_path):
     assert t._panel.isVisible() and t._panel.in_settings
     v = t._panel.settings_view
     assert v.title_text() == "Configuración"
-    assert [r.rid for r in v.rows().values()] == ["sources", "alerts", "logs", "start_with_windows",
+    assert [r.rid for r in v.rows().values()] == ["sources", "alerts", "logs", "integrations",
+                                                   "start_with_windows",
                                                    "personalization", "tutorial", "whats_new"]
-    assert [r._label for r in v.rows().values()] == ["Fuentes", "Alertas", "Registros", "Iniciar con Windows",
+    assert [r._label for r in v.rows().values()] == ["Fuentes", "Alertas", "Registros", "Integraciones",
+                                                     "Iniciar con Windows",
                                                      "Personalización", "Tutorial", "Novedades"]
     t._panel.close()
 

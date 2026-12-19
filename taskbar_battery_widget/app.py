@@ -302,6 +302,9 @@ def set_app_identity(app) -> None:
 
 
 def main() -> int:
+    if "--json" in sys.argv[1:]:        # print status.json and exit: before the lock and any Qt object
+        from .integrations import run_cli
+        return run_cli(sys.argv)
     app = QApplication.instance() or QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("Taskbar Battery Widget")
@@ -369,6 +372,10 @@ def main() -> int:
                 if visibility_key(d.id) in keys}
 
     estimator = RemainingEstimator(recorded_targets)
+    from .integrations import Integrations
+    integrations = Integrations(cfg)
+    tray.set_integrations(integrations)
+    estimator.updated.connect(lambda: integrations.update(latest, estimator.rates()))
 
     def push_rates(refresh: bool = False) -> None:
         keys = detail_driver.enabled_keys()
@@ -398,6 +405,7 @@ def main() -> int:
         estimator.refresh_if_new()
         widget.set_devices(devices)
         tray.set_devices(devices)
+        integrations.update(devices, estimator.rates())
         try:
             for title, body in alerts.check(visible_devices(devices, cfg), time.time()):
                 tray.notify(title, body)
@@ -424,6 +432,7 @@ def main() -> int:
     tray.refresh_requested.connect(monitor.refresh)
     tray.settings_changed.connect(on_settings)
     tray.ui_settings_changed.connect(lambda: apply_ui_settings(widget, cfg, raw, on_devices))
+    tray.ui_settings_changed.connect(integrations.sync)        # file / server toggled in Settings
     tray.quit_requested.connect(app.quit)
     widget.panel_requested.connect(tray.open_panel)
     widget.placement_warning.connect(tray.show_placement_warning)
@@ -486,6 +495,7 @@ def main() -> int:
     theme_timer.timeout.connect(refresh_theme)
 
     def shutdown() -> None:
+        integrations.stop()
         estimator.stop()
         stats_windows.close_all()
         run_shutdown(theme_timer, widget, tray, monitor, history, lock, (detail_driver, detail_logger))
@@ -500,6 +510,7 @@ def main() -> int:
     widget.start()
     theme_timer.start()
     detail_driver.start()
+    integrations.sync()
     estimator.start()
     monitor.start()
     auto_updates.start()

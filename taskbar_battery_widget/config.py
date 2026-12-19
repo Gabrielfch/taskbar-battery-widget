@@ -65,8 +65,12 @@ DEFAULTS = {
     "last_seen_version": "",        # "X.Y.Z" of the last version whose news were handled ("" = never)
     "tutorial_seen": False,         # the first-run tutorial was shown (finished or skipped)
     "razer_wake_hint_shown": False, # the one-time "Razer dongle not answering" notice was shown
+    "status_json_enabled": False,   # opt-in: write status.json for other programs (see integrations.py)
+    "local_api_enabled": False,     # opt-in: local HTTP API on 127.0.0.1 only
+    "local_api_port": 47210,        # TCP port of the local API (LOCAL_API_PORT_MIN..LOCAL_API_PORT_MAX)
 }
 
+LOCAL_API_PORT_MIN, LOCAL_API_PORT_MAX = 1024, 65535
 MAX_HIDDEN = 200
 MAX_ALIASES = 200
 MAX_CUSTOM_ICONS = 200
@@ -213,6 +217,8 @@ def _valid(key, value) -> bool:
         return False
     if key == "low_threshold":
         return 1 <= value <= 100
+    if key == "local_api_port":
+        return LOCAL_API_PORT_MIN <= value <= LOCAL_API_PORT_MAX
     if key == "idle_grace_min":
         return 1 <= value <= 1440
     if key == "update_last_check":

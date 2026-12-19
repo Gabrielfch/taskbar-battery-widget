@@ -12,11 +12,13 @@ from typing import Callable
 from .config import (ANIMATION_MODES, APP_THEMES, COLOR_PALETTES, FLOATING_ANCHORS, ICON_STYLES, LANGUAGES, PANEL_SIZES,
                      PILL_FONT_WEIGHTS, PILL_STYLES, UI_SCALES)
 from .colors import palette_swatch
+from . import i18n_integrations  # noqa: F401 - registers the int_* strings
 from .i18n import LANGUAGES as I18N_LANGUAGES, tr
 
 DEFAULT_FLOATING_ANCHOR = "bottom-right"
 
 THRESHOLDS = (10, 15, 20, 25, 30)
+API_PORT_PRESETS = (47210, 47211, 47212, 8765, 9876)
 
 
 @dataclass
@@ -49,6 +51,10 @@ class SettingsCallbacks:
     open_tutorial: Callable[[], None] = lambda: None                # the six-step tour
     open_whats_new: Callable[[], None] = lambda: None               # notes of the running version
     set_pill_option: Callable[[str, object], None] = lambda key, value: None    # pill look (no device rescan)
+    set_integration_option: Callable[[str, object], None] = lambda key, value: None  # integrations (no rescan)
+    copy_api_url: Callable[[], None] = lambda: None                 # local API URL to the clipboard
+    open_status_folder: Callable[[], None] = lambda: None           # folder that holds status.json
+    api_busy: Callable[[], bool] = lambda: False                    # the local API port could not be bound
 
 
 # ------------------------------------------------------------------ nodes
@@ -73,6 +79,18 @@ class Header(Node):
 @dataclass(eq=False, kw_only=True)
 class Separator(Node):
     pass
+
+
+@dataclass(eq=False, kw_only=True)
+class FormatHeader(Header):
+    """A Header whose text takes keyword arguments (e.g. the port in the busy-port hint)."""
+    args: Callable[[], dict] = dict
+
+    def label(self) -> str:
+        try:
+            return tr(self.label_key, **self.args())
+        except Exception:  # noqa: BLE001
+            return tr(self.label_key)
 
 
 @dataclass
@@ -453,10 +471,38 @@ def build_settings_model(cfg, cb: SettingsCallbacks) -> SettingsModel:
         position,
     ])
 
+    def api_port() -> int:
+        p = _safe(lambda: cfg.get("local_api_port"), 47210)
+        return p if isinstance(p, int) and not isinstance(p, bool) else 47210
+
+    def api_port_options() -> list:
+        ports = list(API_PORT_PRESETS)
+        if api_port() not in ports:
+            ports.append(api_port())
+        return [Option(str(p), str(p)) for p in ports]
+
+    integrations = Page(id="integrations", title_key="int_menu", icon="integrations",
+                        keywords=("json", "api", "rainmeter", "home assistant", "http", "status", "port", "script"),
+                        children=[
+        cfg_toggle("status_json_enabled", "int_status_json", "int_status_json_tip", keywords=("file", "json")),
+        Action(id="open_status_folder", label_key="int_open_folder", run=lambda: cb.open_status_folder()),
+        cfg_toggle("local_api_enabled", "int_local_api", "int_local_api_tip", keywords=("http", "rest", "server")),
+        Choice(id="local_api_port", label_key="int_api_port", options=api_port_options,
+               get=lambda: str(api_port()), set=lambda v: cb.set_integration_option("local_api_port", int(v)),
+               keywords=("port", "tcp"), visible=lambda: bool(_safe(lambda: cfg.get("local_api_enabled"), False))),
+        FormatHeader(id="int_port_busy", label_key="int_port_busy", args=lambda: {"port": api_port()},
+                     visible=lambda: bool(_safe(lambda: cfg.get("local_api_enabled"), False))
+                     and bool(_safe(cb.api_busy, False))),
+        Action(id="copy_api_url", label_key="int_copy_url", run=lambda: cb.copy_api_url(),
+               keywords=("url", "clipboard"),
+               visible=lambda: bool(_safe(lambda: cfg.get("local_api_enabled"), False))),
+    ])
+
     root = Page(id="root", title_key="menu_settings", children=[
         sources,
         alerts,
         logs,
+        integrations,
         Toggle(id="start_with_windows", label_key="start_with_windows", get=startup_state,
                set=lambda v: cb.set_startup(bool(v)), keywords=("autostart", "startup", "boot", "login")),
         personalization,
