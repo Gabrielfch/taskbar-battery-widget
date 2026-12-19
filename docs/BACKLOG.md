@@ -27,7 +27,7 @@ Ordered by delivery sequence (dependencies first, small wins early, largest/risk
 | 19 | Stepped low-battery alerts (10 % / 5 %) + mute "until charged" / 1 h | competitor review | M | 18 | 1.21.0 |
 | 20 | Optional "unplug at 80/85/90 %" reminder (battery care) | competitor review | S | — | 1.21.0 |
 | 21 ✅ | Global hotkey (Ctrl+Alt+B) + click-through game overlay with all levels for 5 s | competitor review | M–L | — | 1.22.0 |
-| 22 | Integrations: `status.json`, `--json`, opt-in loopback HTTP API (security review) | competitor review | M | — | 1.23.0 |
+| 22 ✅ | Integrations: `status.json`, `--json`, opt-in loopback HTTP API (security review) | competitor review | M | — | 1.23.0 |
 | 23 | More languages: DE, IT, KO, PL, TR (then UK, NL, zh-TW) | competitor review | M | — | 1.24.0 |
 | 24 ✅ | Distribution through winget and Scoop: `tools/release/package_manifests.py` writes both after each release; winget-pkgs PR is a manual, approved step | competitor review | S | — | 1.24.0 |
 | 25 | Research spike: earbuds left / right / case (AirPods BLE adverts first) | competitor review | L? | — | research |

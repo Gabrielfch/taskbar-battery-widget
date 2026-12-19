@@ -48,9 +48,12 @@ SETTINGS_TREE = {
     "position": {"placement", "float_anchor", "monitor", "stack_devices", "attach_to_taskbar", "show_in_fullscreen",
                  "fullscreen_placement",
                  "reset_position"},
-    "root": {"sources", "alerts", "logs", "start_with_windows", "personalization", "overlay", "tutorial", "whats_new"},
+    "root": {"sources", "alerts", "logs", "integrations", "start_with_windows", "personalization", "overlay",
+             "tutorial", "whats_new"},
     "overlay": {"overlay_hotkey_enabled", "overlay_hotkey", "overlay_in_use", "overlay_seconds", "overlay_corner",
                 "overlay_fullscreen_note"},
+    "integrations": {"status_json_enabled", "open_status_folder", "local_api_enabled", "local_api_port",
+                     "int_port_busy", "copy_api_url"},
 }
 
 
@@ -63,12 +66,13 @@ def test_settings_tree_structure():
     kinds = {Toggle: {"wireless_enabled", "bluetooth_enabled", "razer_dongle_wake", "beta_readers", "notifications_enabled", "full_charge_alert",
                       "detail_log_enabled", "start_with_windows", "show_in_fullscreen", "stack_devices",
                       "attach_to_taskbar", "pill_percent_sign", "pill_show_names", "pill_show_bar",
-                      "pill_color_text", "pill_separators", "overlay_hotkey_enabled"},
+                      "pill_color_text", "pill_separators", "overlay_hotkey_enabled", "status_json_enabled", "local_api_enabled"},
              Choice: {"low_threshold", "app_theme", "pill_style", "palette", "icon_style", "animations", "placement", "float_anchor", "monitor", "fullscreen_placement",
-                       "panel_size", "ui_scale", "language", "pill_font_weight", "overlay_hotkey", "overlay_seconds",
+                       "panel_size", "ui_scale", "language", "pill_font_weight", "overlay_hotkey", "overlay_seconds", "local_api_port",
                       "overlay_corner"},
              Action: {"open_device_log", "open_logs_folder", "open_detail_folder", "custom_icons",
-                      "reset_position", "tutorial", "whats_new", "overlay_in_use", "overlay_fullscreen_note"}}
+                      "reset_position", "tutorial", "whats_new", "overlay_in_use", "overlay_fullscreen_note",
+                      "open_status_folder", "copy_api_url"}}
     for kind, ids in kinds.items():
         assert {n.id for n in m.walk() if isinstance(n, kind)} == ids
     ids = [n.id for n in m.walk()]

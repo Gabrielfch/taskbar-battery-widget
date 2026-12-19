@@ -69,8 +69,12 @@ DEFAULTS = {
     "overlay_hotkey": "Ctrl+Alt+B", # one of OVERLAY_HOTKEYS
     "overlay_seconds": 5,           # one of OVERLAY_SECONDS: how long the overlay stays up
     "overlay_corner": "top-left",   # one of OVERLAY_CORNERS: corner of the monitor under the cursor
+    "status_json_enabled": False,   # opt-in: write status.json for other programs (see integrations.py)
+    "local_api_enabled": False,     # opt-in: local HTTP API on 127.0.0.1 only
+    "local_api_port": 47210,        # TCP port of the local API (LOCAL_API_PORT_MIN..LOCAL_API_PORT_MAX)
 }
 
+LOCAL_API_PORT_MIN, LOCAL_API_PORT_MAX = 1024, 65535
 MAX_HIDDEN = 200
 MAX_ALIASES = 200
 MAX_CUSTOM_ICONS = 200
@@ -226,6 +230,8 @@ def _valid(key, value) -> bool:
         return False
     if key == "low_threshold":
         return 1 <= value <= 100
+    if key == "local_api_port":
+        return LOCAL_API_PORT_MIN <= value <= LOCAL_API_PORT_MAX
     if key == "idle_grace_min":
         return 1 <= value <= 1440
     if key == "update_last_check":
