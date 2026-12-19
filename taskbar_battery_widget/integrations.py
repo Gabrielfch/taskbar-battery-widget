@@ -1,0 +1,413 @@
+"""Data output for other programs: status.json, the local HTTP API and the ``--json`` command line.
+
+Everything here is opt-in (``status_json_enabled`` / ``local_api_enabled``, both off by default) and
+carries no Bluetooth address, serial number or HID path: a device is identified by a hash of its
+visibility key (see models.visibility_key) and its (alias-aware, sanitised) display name.
+
+* status.json: ``%LOCALAPPDATA%\\TaskbarBatteryWidget\\status.json``, written atomically (temp file in the
+  same folder + os.replace) and only when the values change.
+* Local API: ``http.server`` bound to 127.0.0.1 only, a daemon thread that reads an immutable snapshot
+  (a ``bytes`` object) replaced atomically by the GUI thread. Requests whose Host header is not
+  ``127.0.0.1:<port>`` / ``localhost:<port>`` are refused (DNS rebinding); no CORS headers; GET only.
+* ``--json``: prints status.json and exits (0, or 2 when the file is missing or the option is off). It never
+  scans, never starts a second instance and runs before any Qt object is created (see app.main).
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import sys
+import tempfile
+import threading
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from . import __version__
+
+log = logging.getLogger(__name__)
+
+SCHEMA = 1
+STATUS_NAME = "status.json"
+DEFAULT_PORT = 47210
+PORT_MIN, PORT_MAX = 1024, 65535
+PORT_PRESETS = (47210, 47211, 47212, 8765, 9876)
+LOOPBACK = "127.0.0.1"
+EMPTY_STATUS = {"schema": SCHEMA, "devices": []}
+CLI_FLAG = "--json"
+EXIT_OK, EXIT_NO_DATA = 0, 2
+REQUEST_TIMEOUT_S = 5
+
+
+# ------------------------------------------------------------------ status payload
+def status_path(base: Path | None = None) -> Path:
+    from . import device_history
+    return (Path(base) if base else device_history.base_dir()) / STATUS_NAME
+
+
+def public_id(key: str) -> str:
+    """Stable id for the outside world: a hash of the visibility key, not the key (or a device id) itself."""
+    return "d" + hashlib.sha256(("tbw-status|" + str(key)).encode("utf-8", "replace")).hexdigest()[:12]
+
+
+def _time_left_min(dev, rates) -> int | None:
+    if not rates or not dev.connected or getattr(dev, "stale", False) or getattr(dev, "idle", False):
+        return None
+    if dev.battery is None:
+        return None
+    from . import log_stats
+    from .models import visibility_key
+    r = rates.get(visibility_key(dev.id))
+    if r is None:
+        return None
+    try:
+        hours = log_stats.remaining_hours(dev.battery, bool(dev.charging), r)
+    except Exception:  # noqa: BLE001 - an estimate must never break the output
+        return None
+    return None if hours is None else max(1, int(round(hours * 60)))
+
+
+def build_status(devices, cfg, rates=None, now: datetime | None = None) -> dict:
+    """The JSON document: the devices the taskbar shows (hidden ones and, unless the user asked
+    for them, disconnected ones are left out), in the user's order, with aliases applied."""
+    from .device_order import apply_order
+    from .models import visibility_key
+    from .visibility import hidden_keys
+    hidden = hidden_keys(cfg)
+    try:
+        show_disc = bool(cfg.get("show_disconnected"))
+    except Exception:  # noqa: BLE001
+        show_disc = False
+    try:
+        order = cfg.get("device_order")
+    except Exception:  # noqa: BLE001
+        order = []
+    out = []
+    for d in apply_order(list(devices), order if isinstance(order, list) else []):
+        key = visibility_key(d.id)
+        if key in hidden or (not d.connected and not show_disc):
+            continue
+        out.append({
+            "id": public_id(key),
+            "name": str(d.name),
+            "kind": str(d.kind),
+            "battery": d.battery if isinstance(d.battery, int) and not isinstance(d.battery, bool) else None,
+            "charging": bool(d.charging),
+            "connected": bool(d.connected),
+            "link": str(d.link),
+            "time_left_min": _time_left_min(d, rates),
+        })
+    stamp = (now or datetime.now().astimezone()).isoformat(timespec="seconds")
+    return {"schema": SCHEMA, "app_version": __version__, "updated": stamp, "devices": out}
+
+
+def content_signature(status: dict) -> str:
+    """Canonical text of a status without its `updated` stamp: equal signature = nothing to rewrite."""
+    return json.dumps({k: v for k, v in status.items() if k != "updated"}, sort_keys=True, separators=(",", ":"))
+
+
+def encode(status: dict) -> bytes:
+    return json.dumps(status, ensure_ascii=False, indent=2).encode("utf-8")
+
+
+def write_atomic(path: Path, data: bytes) -> None:
+    """Temp file next to `path`, flushed to disk, then os.replace: a reader sees the old or the new file."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=path.stem + ".", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+        tmp = None
+    finally:
+        if tmp is not None:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+
+
+# ------------------------------------------------------------------ local HTTP API
+class _Handler(BaseHTTPRequestHandler):
+    server_version = "TaskbarBatteryWidget"
+    sys_version = ""
+    timeout = REQUEST_TIMEOUT_S
+
+    def log_message(self, fmt, *args) -> None:      # never to stderr (there is none in the windowed build)
+        log.debug("api: " + fmt, *args)
+
+    def _send(self, code: int, body: bytes, extra: dict | None = None) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _error(self, code: int, text: str, extra: dict | None = None) -> None:
+        self._send(code, json.dumps({"error": text}).encode("utf-8"), extra)
+
+    def _host_ok(self) -> bool:
+        host = (self.headers.get("Host") or "").strip().lower()
+        port = self.server.server_address[1]
+        return host in (f"{LOOPBACK}:{port}", f"localhost:{port}")
+
+    def _handle(self) -> None:
+        try:
+            if not self._host_ok():
+                self._error(421, "misdirected request")
+                return
+            if self.command != "GET":
+                self._error(405, "method not allowed", {"Allow": "GET"})
+                return
+            path = urlsplit(self.path).path
+            if path == "/api/v1/devices":
+                self._send(200, self.server.snapshot)
+            elif path == "/api/v1/health":
+                self._send(200, json.dumps({"ok": True, "version": __version__}).encode("utf-8"))
+            else:
+                self._error(404, "not found")
+        except (OSError, ValueError):
+            log.debug("api: connection error", exc_info=True)
+
+    do_GET = do_POST = do_PUT = do_DELETE = do_PATCH = do_HEAD = do_OPTIONS = _handle
+
+
+class _Server(ThreadingHTTPServer):
+    allow_reuse_address = False        # on Windows SO_REUSEADDR would let another process share the port
+    daemon_threads = True
+    snapshot: bytes = b"{}"
+
+
+class LocalApi:
+    """Start/stop wrapper: the GUI thread calls set_snapshot, the server thread only reads it."""
+
+    def __init__(self) -> None:
+        self._server: _Server | None = None
+        self._thread: threading.Thread | None = None
+        self.snapshot = json.dumps(EMPTY_STATUS).encode("utf-8")
+
+    @property
+    def running(self) -> bool:
+        return self._server is not None
+
+    @property
+    def port(self) -> int | None:
+        return self._server.server_address[1] if self._server else None
+
+    def start(self, port: int, host: str = LOOPBACK) -> bool:
+        """Bind `host:port` (loopback only) and serve in a daemon thread. False when the port is busy."""
+        self.stop()
+        try:
+            srv = _Server((host, int(port)), _Handler)
+        except OSError as e:
+            log.warning("local API: could not bind the port (%s)", type(e).__name__)
+            return False
+        srv.snapshot = self.snapshot
+        t = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.2},
+                             name="local-api", daemon=True)
+        t.start()
+        self._server, self._thread = srv, t
+        log.info("local API listening on %s:%s", host, srv.server_address[1])
+        return True
+
+    def set_snapshot(self, body: bytes) -> None:
+        self.snapshot = body                       # a single reference assignment: atomic
+        if self._server is not None:
+            self._server.snapshot = body
+
+    def stop(self) -> None:
+        srv, t = self._server, self._thread
+        self._server = self._thread = None
+        if srv is None:
+            return
+        try:
+            srv.shutdown()
+            srv.server_close()
+        except Exception:  # noqa: BLE001
+            log.debug("local API stop failed", exc_info=True)
+        if t is not None:
+            t.join(2)
+        log.info("local API stopped")
+
+
+# ------------------------------------------------------------------ controller (GUI thread)
+def configured_port(cfg) -> int:
+    try:
+        p = cfg.get("local_api_port")
+    except Exception:  # noqa: BLE001
+        return DEFAULT_PORT
+    return p if isinstance(p, int) and not isinstance(p, bool) and PORT_MIN <= p <= PORT_MAX else DEFAULT_PORT
+
+
+def api_url(cfg) -> str:
+    return f"http://{LOOPBACK}:{configured_port(cfg)}/api/v1/devices"
+
+
+class Integrations:
+    """Keeps status.json and the local API in line with the config and the latest device list."""
+
+    def __init__(self, cfg, base: Path | None = None, api: LocalApi | None = None) -> None:
+        self._cfg = cfg
+        self._path = status_path(base)
+        self._api = api or LocalApi()
+        self._devices: list = []
+        self._rates: dict | None = None
+        self._last_sig: str | None = None
+        self._api_port: int | None = None
+        self.api_busy = False              # the configured port could not be bound (shown as a hint)
+
+    def _flag(self, key: str) -> bool:
+        try:
+            return bool(self._cfg.get(key))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def update(self, devices, rates=None) -> None:
+        """New device list (aliases already applied) from the GUI thread; never raises."""
+        self._devices = list(devices)
+        self._rates = dict(rates) if rates else None
+        self.sync()
+
+    def set_rates(self, rates) -> None:
+        self._rates = dict(rates) if rates else None
+
+    def sync(self) -> None:
+        """Re-read the options and bring the file and the server in line. Never raises."""
+        try:
+            self._sync()
+        except Exception:  # noqa: BLE001
+            log.exception("integrations sync failed")
+
+    def _sync(self) -> None:
+        want_file, want_api = self._flag("status_json_enabled"), self._flag("local_api_enabled")
+        if not (want_file or want_api):
+            self._remove_file()
+            self._stop_api()
+            return
+        status = build_status(self._devices, self._cfg, self._rates)
+        if want_file:
+            self._write_file(status)
+        else:
+            self._remove_file()
+        if want_api:
+            self._ensure_api(encode(status))
+        else:
+            self._stop_api()
+
+    def _write_file(self, status: dict) -> None:
+        sig = content_signature(status)
+        if sig == self._last_sig and self._path.exists():
+            return
+        try:
+            write_atomic(self._path, encode(status))
+        except OSError as e:
+            log.warning("status.json not written (%s)", type(e).__name__)
+            return
+        self._last_sig = sig
+
+    def _remove_file(self) -> None:
+        self._last_sig = None
+        try:
+            self._path.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            log.warning("status.json not removed (%s)", type(e).__name__)
+
+    def _ensure_api(self, body: bytes) -> None:
+        port = configured_port(self._cfg)
+        if self._api_port != port:             # first start, port changed, or retry_api(): (re)bind
+            self.api_busy = not self._api.start(port)
+            self._api_port = port
+        # a busy port is not retried on every refresh: only after a port change or retry_api()
+        self._api.set_snapshot(body)
+
+    def _stop_api(self) -> None:
+        self._api.stop()
+        self._api_port = None
+        self.api_busy = False
+
+    def retry_api(self) -> None:
+        """Forget a busy-port failure so the next sync tries to bind again."""
+        self._api_port = None
+
+    def stop(self) -> None:
+        """App quit: the server stops and status.json goes away (a stale file would claim the app is running)."""
+        self._stop_api()
+        self._remove_file()
+
+
+# ------------------------------------------------------------------ command line: --json
+def is_cli(argv) -> bool:
+    return CLI_FLAG in list(argv)[1:]
+
+
+def read_status_for_cli(base: Path | None = None, config_path: Path | None = None) -> tuple[str, int]:
+    """(text to print, exit code): status.json as written by the running app, or the empty document + 2."""
+    empty = json.dumps(EMPTY_STATUS, separators=(",", ":"))
+    try:
+        from . import config
+        cfg_file = Path(config_path) if config_path else config.default_path()
+        raw = json.loads(cfg_file.read_text(encoding="utf-8"))
+        if not (isinstance(raw, dict) and raw.get("status_json_enabled") is True):
+            return empty, EXIT_NO_DATA
+        data = json.loads(status_path(base).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return empty, EXIT_NO_DATA
+    if not isinstance(data, dict) or data.get("schema") != SCHEMA or not isinstance(data.get("devices"), list):
+        return empty, EXIT_NO_DATA
+    return json.dumps(data, ensure_ascii=False, indent=2), EXIT_OK
+
+
+def _open_stdout():
+    """A text stream on the real stdout. The packaged exe is a windowed (no console) PyInstaller build, so
+    sys.stdout is None there. Order: (1) a usable sys.stdout; (2) the inherited standard handle (output
+    redirected to a pipe/file: ``> out.json``, ``| ConvertFrom-Json``); (3) AttachConsole(ATTACH_PARENT_PROCESS)
+    and the console's own CONOUT$. Run from a console without redirection, the shell does not wait for a
+    windowed exe, so the prompt may come back before the text; pipe or redirect the output to avoid that."""
+    out = sys.stdout
+    if out is not None:
+        try:
+            out.write("")
+            return out
+        except (OSError, ValueError, AttributeError):
+            pass
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        import msvcrt
+        k32 = ctypes.windll.kernel32
+        k32.GetStdHandle.restype = ctypes.c_void_p
+        h = k32.GetStdHandle(-11)                       # STD_OUTPUT_HANDLE
+        if h not in (None, 0, ctypes.c_void_p(-1).value):
+            return os.fdopen(msvcrt.open_osfhandle(h, 0), "w", encoding="utf-8", newline="\n")
+        if k32.AttachConsole(-1):                       # ATTACH_PARENT_PROCESS
+            return open("CONOUT$", "w", encoding="utf-8", newline="\n")
+    except Exception:  # noqa: BLE001
+        log.debug("could not open stdout", exc_info=True)
+    return None
+
+
+def run_cli(argv=None, out=None, base: Path | None = None, config_path: Path | None = None) -> int:
+    """Handle ``--json``. Called first thing in app.main(): no QApplication, no lock, no scan."""
+    text, code = read_status_for_cli(base, config_path)
+    stream = out if out is not None else _open_stdout()
+    if stream is not None:
+        try:
+            stream.write(text + "\n")
+            stream.flush()
+        except (OSError, ValueError):
+            pass
+    return code
