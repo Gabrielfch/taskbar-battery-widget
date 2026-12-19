@@ -269,6 +269,8 @@ class DevicePanel(QFrame):
     icon_change_requested = Signal(str)     # visibility key: the tray asks for an image and saves it
     icon_reset_requested = Signal(str)      # visibility key: drop that device's own custom icon
     forget_requested = Signal(str, bool)    # visibility key, also delete its detailed log (already confirmed)
+    alert_threshold_requested = Signal(str, int)    # visibility key, own low-battery threshold (0 = use the global one)
+    alert_mute_requested = Signal(str, str)         # visibility key, "charged" | "hour" | "off"
     order_changed = Signal(list)            # new full device_order (visibility keys) after a move / drop
 
     def __init__(self, parent=None, dark: bool | None = None, show_logging: bool = False):
@@ -294,6 +296,7 @@ class DevicePanel(QFrame):
         self._row_ctx: dict[str, tuple] = {}            # key -> (row layout, icon label, row, icon colour)
         self._drag_active = False                       # a row is being dragged: the list is not rebuilt meanwhile
         self._pending_model: tuple | None = None
+        self._alert_info_fn = None                     # key -> (own threshold | None, global threshold): row menu
         self._log_exists_fn = None                     # key -> bool: has a detailed log on disk (forget dialog)
         self._modal = False                             # a file dialog / message box of the tray is open
         self._nav: list[QToolButton] = []        # buttons reached with Up/Down (one per row)
@@ -823,6 +826,13 @@ class DevicePanel(QFrame):
             status.setFont(f)
         cv.addWidget(status)
         h.addWidget(cell, 1)
+        if row.muted:
+            bell = QLabel()
+            bell.setPixmap(glyph_icon("bell_off", self._bicon, band_color("grey", self._dark)).pixmap(self._bicon, self._bicon))
+            bell.setFixedSize(self._bicon, self._bicon)
+            bell.setToolTip(i18n.tr_in(lang, "al_muted_tip"))
+            bell.setAccessibleName(i18n.tr_in(lang, "al_muted_tip"))
+            h.addWidget(bell)
         avail = 0       # the alias editor takes the width of the name label
 
         buttons: list[QToolButton] = []
@@ -1066,20 +1076,62 @@ class DevicePanel(QFrame):
         rest = [k for k in section if k != src]
         self._emit_order(src, rest.index(target) + (1 if after else 0))
 
+    def set_alert_info_fn(self, fn) -> None:
+        """`fn(visibility key) -> (own threshold or None, global threshold)` for the row menu check marks."""
+        self._alert_info_fn = fn
+
     def _row_menu(self, key: str) -> QMenu | None:
         section = self._section_keys(key)
-        if key not in section or len(section) < 2:
+        if key not in section:
             return None
         lang = i18n.get_language()
         i = section.index(key)
         menu = QMenu(self)
-        up = menu.addAction(_t("move_up", lang))
-        up.setEnabled(i > 0)
-        up.triggered.connect(lambda _=False, k=key: self.move_row(k, -1))
-        down = menu.addAction(_t("move_down", lang))
-        down.setEnabled(i < len(section) - 1)
-        down.triggered.connect(lambda _=False, k=key: self.move_row(k, 1))
+        if len(section) >= 2:
+            up = menu.addAction(_t("move_up", lang))
+            up.setEnabled(i > 0)
+            up.triggered.connect(lambda _=False, k=key: self.move_row(k, -1))
+            down = menu.addAction(_t("move_down", lang))
+            down.setEnabled(i < len(section) - 1)
+            down.triggered.connect(lambda _=False, k=key: self.move_row(k, 1))
+            menu.addSeparator()
+        self._add_alert_actions(menu, key, lang)
         return menu
+
+    ALERT_CHOICES = (5, 10, 15, 20, 25, 30, 40, 50)
+
+    def _add_alert_actions(self, menu: QMenu, key: str, lang: str) -> None:
+        own, glob = None, 20
+        if self._alert_info_fn is not None:
+            try:
+                own, glob = self._alert_info_fn(key)
+            except Exception:  # noqa: BLE001 - a broken provider must not break the menu
+                log.debug("alert info failed", exc_info=True)
+        sub = menu.addMenu(i18n.tr_in(lang, "al_menu_threshold"))
+        a = sub.addAction(i18n.tr_in(lang, "al_use_global", pct=glob))
+        a.setCheckable(True)
+        a.setChecked(own is None)
+        a.triggered.connect(lambda _=False, k=key: self.alert_threshold_requested.emit(k, 0))
+        for pct in self.ALERT_CHOICES:
+            a = sub.addAction(f"{pct} %")
+            a.setCheckable(True)
+            a.setChecked(own == pct)
+            a.triggered.connect(lambda _=False, k=key, p=pct: self.alert_threshold_requested.emit(k, p))
+        row = self._row_by_key(key)
+        if row is not None and row.muted:
+            menu.addAction(i18n.tr_in(lang, "al_unmute")).triggered.connect(
+                lambda _=False, k=key: self.alert_mute_requested.emit(k, "off"))
+        else:
+            menu.addAction(i18n.tr_in(lang, "al_mute_until_charged")).triggered.connect(
+                lambda _=False, k=key: self.alert_mute_requested.emit(k, "charged"))
+            menu.addAction(i18n.tr_in(lang, "al_mute_1h")).triggered.connect(
+                lambda _=False, k=key: self.alert_mute_requested.emit(k, "hour"))
+
+    def _row_by_key(self, key: str):
+        m = self._model
+        if m is None:
+            return None
+        return next((r for r in (*m.connected, *m.known) if r.key == key), None)
 
     def _key_of(self, obj: QObject) -> str | None:
         for (key, _name), b in self._buttons.items():

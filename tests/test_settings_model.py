@@ -40,7 +40,7 @@ def make(**kw):
 # Every entry of each settings page, by id (config key for toggles).
 SETTINGS_TREE = {
     "sources": {"wireless_enabled", "bluetooth_enabled", "razer_dongle_wake", "beta_readers"},
-    "alerts": {"notifications_enabled", "full_charge_alert", "low_threshold"},
+    "alerts": {"notifications_enabled", "full_charge_alert", "low_threshold", "stepped_alerts", "unplug_reminder_pct"},
     "logs": {"open_device_log", "open_logs_folder", "detail_log_enabled", "open_detail_folder"},
     "personalization": {"app_theme", "pill_style", "palette", "icon_style", "custom_icons", "animations", "position",
                         "panel_size", "ui_scale", "language", "hdr_pills", "hdr_app", "pill_font_weight",
@@ -63,11 +63,11 @@ def test_settings_tree_structure():
         page = m.find(page_id)
         assert isinstance(page, Page)
         assert {c.id for c in page.children if not isinstance(c, Separator)} == expected, page_id
-    kinds = {Toggle: {"wireless_enabled", "bluetooth_enabled", "razer_dongle_wake", "beta_readers", "notifications_enabled", "full_charge_alert",
+    kinds = {Toggle: {"wireless_enabled", "bluetooth_enabled", "razer_dongle_wake", "beta_readers", "notifications_enabled", "full_charge_alert", "stepped_alerts",
                       "detail_log_enabled", "start_with_windows", "show_in_fullscreen", "stack_devices",
                       "attach_to_taskbar", "pill_percent_sign", "pill_show_names", "pill_show_bar",
                       "pill_color_text", "pill_separators", "overlay_hotkey_enabled", "status_json_enabled", "local_api_enabled"},
-             Choice: {"low_threshold", "app_theme", "pill_style", "palette", "icon_style", "animations", "placement", "float_anchor", "monitor", "fullscreen_placement",
+             Choice: {"low_threshold", "unplug_reminder_pct", "app_theme", "pill_style", "palette", "icon_style", "animations", "placement", "float_anchor", "monitor", "fullscreen_placement",
                        "panel_size", "ui_scale", "language", "pill_font_weight", "overlay_hotkey", "overlay_seconds", "local_api_port",
                       "overlay_corner"},
              Action: {"open_device_log", "open_logs_folder", "open_detail_folder", "custom_icons",
