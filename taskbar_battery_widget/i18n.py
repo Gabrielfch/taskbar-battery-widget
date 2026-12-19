@@ -1891,9 +1891,24 @@ JA = {
 
 # Supported UI languages: code -> name in its own language (shown like that in the language selector).
 LANGUAGES = {"es": "Español", "en": "English", "pt": "Português", "fr": "Français",
-             "ru": "Русский", "zh": "简体中文", "ja": "日本語"}
+             "ru": "Русский", "zh": "简体中文", "ja": "日本語", "de": "Deutsch", "it": "Italiano",
+             "ko": "한국어", "pl": "Polski", "tr": "Türkçe"}
 FALLBACK_LANGUAGE = "en"
 _TABLES = {"en": EN, "es": ES, "pt": PT, "fr": FR, "ru": RU, "zh": ZH, "ja": JA}
+
+
+def _register_language_modules() -> None:
+    """Languages kept in their own module (i18n_<code>.py): German, Italian, Korean, Polish, Turkish."""
+    from .i18n_de import DE
+    from .i18n_it import IT
+    from .i18n_ko import KO
+    from .i18n_pl import PL
+    from .i18n_tr import TR
+
+    _TABLES.update({"de": DE, "it": IT, "ko": KO, "pl": PL, "tr": TR})
+
+
+_register_language_modules()
 
 
 def _merge_feature_strings() -> None:
@@ -1919,8 +1934,9 @@ _merge_feature_strings()
 # Per-language number/date conventions (used by the statistics window).
 # code -> (order of day "d", month "m", year "y", separator); missing = English (m/d/y, "/").
 DATE_STYLE = {"es": ("dmy", "/"), "pt": ("dmy", "/"), "fr": ("dmy", "/"), "ru": ("dmy", "."),
-              "zh": ("ymd", "/"), "ja": ("ymd", "/"), "en": ("mdy", "/")}
-DECIMAL_COMMA = frozenset({"es", "pt", "fr", "ru"})
+              "zh": ("ymd", "/"), "ja": ("ymd", "/"), "en": ("mdy", "/"), "de": ("dmy", "."),
+              "it": ("dmy", "/"), "ko": ("ymd", "."), "pl": ("dmy", "."), "tr": ("dmy", ".")}
+DECIMAL_COMMA = frozenset({"es", "pt", "fr", "ru", "de", "it", "pl", "tr"})
 
 
 def normalize_language(lang) -> str:

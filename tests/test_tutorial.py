@@ -127,7 +127,7 @@ def test_texts_exist_in_every_language_and_have_no_placeholders_left(qapp):
             assert i18n._TABLES[lang][key].strip()
 
 
-@pytest.mark.parametrize("lang", ["en", "es", "ja", "ru", "zh", "pt", "fr"])
+@pytest.mark.parametrize("lang", ["en", "es", "ja", "ru", "zh", "pt", "fr", "de", "it", "ko", "pl", "tr"])
 @pytest.mark.parametrize("dark", [False, True])
 def test_every_step_draws_in_both_themes(qapp, tmp_path, lang, dark):
     set_language(lang)
