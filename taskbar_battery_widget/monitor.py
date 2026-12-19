@@ -76,7 +76,6 @@ class DeviceMonitor(QObject):
 
     def stop(self):
         self._stopping = True
-        ble_adverts.stop()
         self._stop_evt.set()
         loop = self._loop
         if loop and not loop.is_closed():
@@ -89,6 +88,7 @@ class DeviceMonitor(QObject):
             t.join(5)
             if not t.is_alive():
                 self._thread = None
+        ble_adverts.stop()              # after the join so the worker cannot restart it
 
     def _cancel_main(self):
         self._set_wake()
@@ -316,6 +316,8 @@ class DeviceMonitor(QObject):
 
     def _earbuds(self, bt) -> list:
         """Beta: Fast Pair left / right / case battery from passive BLE adverts (needs beta + Bluetooth)."""
+        if self._stopping:
+            return bt
         try:
             on = (self._cfg is not None and bool(self._cfg.get("beta_readers"))
                   and self._bluetooth_enabled())

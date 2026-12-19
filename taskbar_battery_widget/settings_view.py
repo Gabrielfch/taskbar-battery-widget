@@ -6,7 +6,7 @@ user's actions to the model's callbacks. Everything is re-read from the model af
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QIcon, QPainter, QPainterPath, QPen
@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QAbstractButton, QFrame, QHBoxLayout, QLabel, QLi
 from . import i18n
 from .colors import band_color
 from .icons import draw_kind_icon, glyph_icon
-from .settings_model import Action, Choice, Header, Page, Separator, SettingsModel, Toggle
+from .settings_model import Action, Choice, Header, Notice, Page, Separator, SettingsModel, Toggle
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +33,11 @@ PREVIEW_KIND = "mouse"     # device drawn in the icon style previews
 TRAIL_SEP = " \u203a "      # "Personalization > Position" in search results
 
 
+# Warning text: >= 4.5:1 on the dark (~#202020) and the light (~#f3f3f3 / white) panel backgrounds.
+WARN_DARK = QColor(255, 196, 87)
+WARN_LIGHT = QColor(138, 75, 0)
+
+
 def scaled(base: int, k: float, floor: int = 1) -> int:
     return max(floor, round(base * k))
 
@@ -45,6 +50,7 @@ class _Colors:
     inset: QColor
     focus: QColor
     dark: bool = True
+    warn: QColor = field(default_factory=lambda: WARN_DARK)
 
     @staticmethod
     def make(dark: bool) -> "_Colors":
@@ -52,7 +58,8 @@ class _Colors:
         return _Colors(text=text, dim=band_color("grey", dark),
                        hover=QColor(255, 255, 255, 40) if dark else QColor(0, 0, 0, 30),
                        inset=QColor(255, 255, 255, 14) if dark else QColor(0, 0, 0, 12),
-                       focus=band_color("amber", dark), dark=bool(dark))
+                       focus=band_color("amber", dark), dark=bool(dark),
+                       warn=WARN_DARK if dark else WARN_LIGHT)
 
 
 def _rgba(c: QColor) -> str:
@@ -579,7 +586,18 @@ class SettingsView(QWidget):
 
     def _add_node(self, v: QVBoxLayout, body: QWidget, node) -> None:
         c = self._colors
-        if isinstance(node, Header):
+        if isinstance(node, Notice):
+            lab = QLabel(node.label(), body)
+            lab.setObjectName("notice")
+            lab.setTextFormat(Qt.TextFormat.PlainText)
+            lab.setWordWrap(True)
+            lab.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            lab.setStyleSheet(f"color: {c.warn.name()}; background: transparent;")
+            lab.setContentsMargins(scaled(12, self._k), scaled(2, self._k), scaled(12, self._k), scaled(6, self._k))
+            lab.setAccessibleName(node.label())
+            lab.setAccessibleDescription(i18n.tr("ov_warning"))
+            v.addWidget(lab)
+        elif isinstance(node, Header):
             lab = QLabel(node.label(), body)
             lab.setTextFormat(Qt.TextFormat.PlainText)
             f = lab.font()

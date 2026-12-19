@@ -1,9 +1,11 @@
 """Write the winget and Scoop manifests for a published release.
 
 Usage (after the release is signed and published):
-    .venv\\Scripts\\python tools\\release\\package_manifests.py 1.21.0 [--sums path\\to\\SHA256SUMS.txt]
+    .venv\\Scripts\\python tools\\release\\package_manifests.py 1.21.0 [--sums path\\to\\SHA256SUMS.txt --sig path\\to\\SHA256SUMS.txt.sig]
 
-Without --sums the checksums are fetched with `gh release download vX -p SHA256SUMS.txt`.
+Without --sums both SHA256SUMS.txt and SHA256SUMS.txt.sig are fetched with `gh release download vX -p <name> -O -`.
+SHA256SUMS.txt must carry a valid Ed25519 signature from the app's embedded PUBLIC_KEYS (the same check the in-app
+updater uses) BEFORE any hash in it is written. --no-verify skips that check (unsafe, prints a warning).
 Outputs:
     packaging/winget/<version>/Gabrielfch.TaskbarBatteryWidget*.yaml   (copy into a winget-pkgs PR)
     packaging/scoop/taskbar-battery-widget.json                        (install straight from the repo URL)
@@ -19,13 +21,32 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from taskbar_battery_widget import updater  # noqa: E402  (embedded PUBLIC_KEYS + Ed25519 check)
+
 REPO = "Gabrielfch/taskbar-battery-widget"
 PACKAGE_ID = "Gabrielfch.TaskbarBatteryWidget"
 MANIFEST_VERSION = "1.9.0"
 SETUP = "TaskbarBatteryWidget-Setup-{v}.exe"
 PORTABLE = "TaskbarBatteryWidget-portable-{v}.exe"
-_VERSION = re.compile(r"^\d+\.\d+\.\d+$")
+SUMS_NAME = "SHA256SUMS.txt"
+SIG_NAME = "SHA256SUMS.txt.sig"
+_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 _SUM_LINE = re.compile(r"^([0-9a-fA-F]{64})\s+\*?(\S+)$")
+
+
+def clean_version(raw: str) -> str:
+    """Strip one leading 'v' and require plain ASCII X.Y.Z (checked before any gh call)."""
+    v = raw[1:] if raw.startswith("v") else raw
+    if not _VERSION.fullmatch(v):
+        raise ValueError(f"bad version: {raw!r}")
+    return v
+
+
+def verify_signature(sums: bytes, sig: bytes) -> bool:
+    """True when ``sig`` is a valid Ed25519 signature of the exact bytes ``sums`` by an embedded key."""
+    return updater.verify_sums_signature(sums, sig)
 
 
 def parse_sums(text: str) -> dict[str, str]:
@@ -33,7 +54,10 @@ def parse_sums(text: str) -> dict[str, str]:
     for line in text.splitlines():
         m = _SUM_LINE.match(line.strip())
         if m:
-            out[m.group(2)] = m.group(1).upper()
+            name = m.group(2)
+            if name in out:
+                raise ValueError(f"SHA256SUMS.txt lists {name} more than once")
+            out[name] = m.group(1).upper()
     return out
 
 
@@ -91,7 +115,7 @@ def scoop_manifest(v: str, portable_sha: str) -> dict:
 
 
 def write_all(v: str, sums: dict[str, str], root: Path = ROOT) -> list[Path]:
-    if not _VERSION.match(v):
+    if not _VERSION.fullmatch(v):
         raise ValueError(f"bad version: {v!r}")
     try:
         setup_sha, portable_sha = sums[SETUP.format(v=v)], sums[PORTABLE.format(v=v)]
@@ -111,19 +135,46 @@ def write_all(v: str, sums: dict[str, str], root: Path = ROOT) -> list[Path]:
     return written
 
 
+def _gh_download(v: str, name: str) -> bytes:
+    return subprocess.run(["gh", "release", "download", f"v{v}", "-R", REPO, "-p", name, "-O", "-"],
+                          check=True, capture_output=True).stdout
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("version")
-    ap.add_argument("--sums", type=Path)
+    ap.add_argument("--sums", type=Path, help="local SHA256SUMS.txt (default: download from the release)")
+    ap.add_argument("--sig", type=Path, help="local SHA256SUMS.txt.sig (required with --sums unless --no-verify)")
+    ap.add_argument("--no-verify", action="store_true", help="skip the Ed25519 check of SHA256SUMS.txt (unsafe)")
     a = ap.parse_args(argv)
-    v = a.version.lstrip("v")
-    if a.sums:
-        text = a.sums.read_text(encoding="utf-8")
-    else:
-        text = subprocess.run(["gh", "release", "download", f"v{v}", "-R", REPO, "-p", "SHA256SUMS.txt", "-O", "-"],
-                              check=True, capture_output=True, text=True).stdout
-    for p in write_all(v, parse_sums(text)):
-        print(p.relative_to(ROOT))
+    try:
+        v = clean_version(a.version)
+        sig = None
+        if a.sums:
+            sums = a.sums.read_bytes()
+            if a.sig is not None:
+                sig = a.sig.read_bytes()
+            elif not a.no_verify:
+                print("error: --sums requires --sig (or --no-verify)", file=sys.stderr)
+                return 1
+        else:
+            sums = _gh_download(v, SUMS_NAME)
+            if not a.no_verify:
+                sig = a.sig.read_bytes() if a.sig is not None else _gh_download(v, SIG_NAME)
+        if a.no_verify:
+            print("WARNING: --no-verify set: SHA256SUMS.txt is NOT authenticated; hashes are trusted blindly.",
+                  file=sys.stderr)
+        elif not verify_signature(sums, sig):
+            print(f"error: {SUMS_NAME} signature is missing or invalid; nothing written.", file=sys.stderr)
+            return 1
+        for p in write_all(v, parse_sums(sums.decode("utf-8")), root=ROOT):
+            print(p.relative_to(ROOT))
+    except subprocess.CalledProcessError as e:
+        print(f"error: gh release download failed (exit {e.returncode})", file=sys.stderr)
+        return 1
+    except (ValueError, OSError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
     return 0
 
 

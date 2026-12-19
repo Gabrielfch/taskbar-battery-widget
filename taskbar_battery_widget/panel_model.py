@@ -40,7 +40,7 @@ class PanelRow:
     status_text: str
     original_name: str = ""     # real name when the user gave the device an alias, else ""
     muted: bool = False         # its low-battery alerts are muted (shown as a small bell-off mark)
-    parts_text: str = ""        # earbuds: "L 100 % - R 100 % - Case -" (also in status_text)
+    parts_text: str = ""        # earbuds: "L 100 % - R 100 % - Case -" (shown on its own line, not in status_text)
 
 
 @dataclass(frozen=True)
@@ -89,8 +89,6 @@ def _row(d: Device, hidden: set, threshold, dark: bool, by_level: bool, lang: st
         if extra:
             status = f"{status} · {extra}"
     parts = i18n_earbuds.parts_text(getattr(d, "parts", None), lang) if not radio_off else ""
-    if parts:
-        status = f"{status} · {parts}"
     return PanelRow(
         key=key, device_id=d.id, name=sanitize_name(d.name) or "?", kind=d.kind,
         link=getattr(d, "link", "bluetooth"), battery=d.battery, charging=bool(d.charging),
@@ -105,7 +103,7 @@ def _row(d: Device, hidden: set, threshold, dark: bool, by_level: bool, lang: st
 def _row_sig(r: PanelRow) -> tuple:
     s = r.style
     return (r.key, r.name, r.kind, r.link, r.battery, r.charging, r.idle, r.stale, r.connected,
-            r.visible, r.status_text, r.original_name, r.muted, s.fg.name(), s.bg.name(), s.band, s.cues)
+            r.visible, r.status_text, r.parts_text, r.original_name, r.muted, s.fg.name(), s.bg.name(), s.band, s.cues)
 
 
 def build_panel_model(devices, hidden_keys, show_disconnected: bool, threshold, dark: bool,

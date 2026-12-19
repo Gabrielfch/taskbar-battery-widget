@@ -105,7 +105,7 @@ TASKBAR_ANCHORS = ("right", "left")
 FLOATING_ANCHORS = ("top-left", "top-center", "top-right", "middle-left", "middle-right",
                     "bottom-left", "bottom-center", "bottom-right")
 FULLSCREEN_PLACEMENTS = ("same", "floating") + FLOATING_ANCHORS
-OVERLAY_HOTKEYS = ("Ctrl+Alt+B", "Ctrl+Shift+B", "Ctrl+Alt+F12", "Win+Alt+B")
+OVERLAY_HOTKEYS = ("Ctrl+Alt+B", "Ctrl+Shift+B", "Ctrl+Alt+F12", "Ctrl+Shift+Alt+B")
 OVERLAY_SECONDS = (3, 5, 10)
 OVERLAY_CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
 MAX_FLOATING = 16                   # entries in floating_positions

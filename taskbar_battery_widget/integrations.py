@@ -1,15 +1,21 @@
 """Data output for other programs: status.json, the local HTTP API and the ``--json`` command line.
 
 Everything here is opt-in (``status_json_enabled`` / ``local_api_enabled``, both off by default) and
-carries no Bluetooth address, serial number or HID path: a device is identified by a hash of its
-visibility key (see models.visibility_key) and its (alias-aware, sanitised) display name.
+carries no Bluetooth address, serial number or HID path: a device is identified by an HMAC-SHA256 of its
+visibility key (see models.visibility_key) keyed with a random per-install secret (32 bytes in
+``%LOCALAPPDATA%\\TaskbarBatteryWidget\\status_id_salt.bin``, created on first use and reused, so ids are stable
+across restarts but cannot be brute-forced from a MAC) and its (alias-aware, redacted, sanitised) display name.
 
 * status.json: ``%LOCALAPPDATA%\\TaskbarBatteryWidget\\status.json``, written atomically (temp file in the
-  same folder + os.replace) and only when the values change.
+  same folder + os.replace, no fsync: the file is ephemeral) when the values change and at least every 5 minutes
+  (so ``updated`` shows the app is alive; it carries the ``pid``). Leftover ``status.*.tmp`` older than 1 h are
+  deleted on start.
 * Local API: ``http.server`` bound to 127.0.0.1 only, a daemon thread that reads an immutable snapshot
   (a ``bytes`` object) replaced atomically by the GUI thread. Requests whose Host header is not
-  ``127.0.0.1:<port>`` / ``localhost:<port>`` are refused (DNS rebinding); no CORS headers; GET only.
-* ``--json``: prints status.json and exits (0, or 2 when the file is missing or the option is off). It never
+  ``127.0.0.1:<port>`` / ``localhost:<port>`` are refused (DNS rebinding); no CORS headers; GET only; at most
+  8 concurrent connections (extra ones are closed), 5 s socket timeout and a 10 s deadline per request; the port
+  is bound with SO_EXCLUSIVEADDRUSE where available.
+* ``--json``: prints status.json and exits (0, or 2 when the file is missing, the option is off, or ``updated`` is older than 15 min or unparsable). It never
   scans, never starts a second instance and runs before any Qt object is created (see app.main).
 """
 from __future__ import annotations
@@ -17,10 +23,14 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import hmac
 import os
+import secrets
+import socket
 import sys
 import tempfile
 import threading
+import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -40,6 +50,13 @@ EMPTY_STATUS = {"schema": SCHEMA, "devices": []}
 CLI_FLAG = "--json"
 EXIT_OK, EXIT_NO_DATA = 0, 2
 REQUEST_TIMEOUT_S = 5
+REQUEST_DEADLINE_S = 10
+MAX_CONNECTIONS = 8
+REFRESH_S = 300                    # rewrite status.json at least this often (liveness of `updated`)
+STALE_AFTER_S = 15 * 60            # --json: older than this = the app is not running
+CLI_MAX_BYTES = 1024 * 1024
+TMP_MAX_AGE_S = 3600
+SALT_NAME = "status_id_salt.bin"
 
 
 # ------------------------------------------------------------------ status payload
@@ -48,9 +65,51 @@ def status_path(base: Path | None = None) -> Path:
     return (Path(base) if base else device_history.base_dir()) / STATUS_NAME
 
 
-def public_id(key: str) -> str:
-    """Stable id for the outside world: a hash of the visibility key, not the key (or a device id) itself."""
-    return "d" + hashlib.sha256(("tbw-status|" + str(key)).encode("utf-8", "replace")).hexdigest()[:12]
+_SALTS: dict[str, bytes] = {}
+
+
+def load_salt(base: Path | None = None) -> bytes:
+    """Per-install random secret for public ids; generated on first use, reused afterwards. If the file can't be
+    read or written an in-memory one is used (ids then change on restart, which is harmless)."""
+    folder = Path(base) if base else _default_base()
+    k = str(folder)
+    if k in _SALTS:
+        return _SALTS[k]
+    path = folder / SALT_NAME
+    salt = None
+    try:
+        data = path.read_bytes()
+        if len(data) == 32:
+            salt = data
+    except OSError:
+        pass
+    if salt is None:
+        salt = secrets.token_bytes(32)
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(salt)
+        except OSError:
+            log.debug("status id salt not persisted", exc_info=True)
+    _SALTS[k] = salt
+    return salt
+
+
+def _default_base() -> Path:
+    from . import device_history
+    return device_history.base_dir()
+
+
+def public_id(key: str, salt: bytes | None = None) -> str:
+    """Stable id for the outside world: HMAC-SHA256(per-install secret, visibility key), truncated."""
+    mac = hmac.new(salt if salt is not None else load_salt(), ("tbw-status|" + str(key)).encode("utf-8", "replace"),
+                   hashlib.sha256)
+    return "d" + mac.hexdigest()[:12]
+
+
+def _public_name(name) -> str:
+    from .device_history import redact_text
+    from .naming import sanitize_name
+    return sanitize_name(redact_text(str(name))) or "?"
 
 
 def _time_left_min(dev, rates) -> int | None:
@@ -70,13 +129,14 @@ def _time_left_min(dev, rates) -> int | None:
     return None if hours is None else max(1, int(round(hours * 60)))
 
 
-def build_status(devices, cfg, rates=None, now: datetime | None = None) -> dict:
+def build_status(devices, cfg, rates=None, now: datetime | None = None, salt: bytes | None = None) -> dict:
     """The JSON document: the devices the taskbar shows (hidden ones and, unless the user asked
     for them, disconnected ones are left out), in the user's order, with aliases applied."""
     from .device_order import apply_order
     from .models import visibility_key
     from .visibility import hidden_keys
     hidden = hidden_keys(cfg)
+    salt = salt if salt is not None else load_salt()
     try:
         show_disc = bool(cfg.get("show_disconnected"))
     except Exception:  # noqa: BLE001
@@ -91,8 +151,8 @@ def build_status(devices, cfg, rates=None, now: datetime | None = None) -> dict:
         if key in hidden or (not d.connected and not show_disc):
             continue
         out.append({
-            "id": public_id(key),
-            "name": str(d.name),
+            "id": public_id(key, salt),
+            "name": _public_name(d.name),
             "kind": str(d.kind),
             "battery": d.battery if isinstance(d.battery, int) and not isinstance(d.battery, bool) else None,
             "charging": bool(d.charging),
@@ -101,7 +161,7 @@ def build_status(devices, cfg, rates=None, now: datetime | None = None) -> dict:
             "time_left_min": _time_left_min(d, rates),
         })
     stamp = (now or datetime.now().astimezone()).isoformat(timespec="seconds")
-    return {"schema": SCHEMA, "app_version": __version__, "updated": stamp, "devices": out}
+    return {"schema": SCHEMA, "app_version": __version__, "pid": os.getpid(), "updated": stamp, "devices": out}
 
 
 def content_signature(status: dict) -> str:
@@ -114,15 +174,13 @@ def encode(status: dict) -> bytes:
 
 
 def write_atomic(path: Path, data: bytes) -> None:
-    """Temp file next to `path`, flushed to disk, then os.replace: a reader sees the old or the new file."""
+    """Temp file next to `path`, then os.replace: a reader sees the old or the new file. No fsync (ephemeral)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=path.stem + ".", suffix=".tmp", dir=str(path.parent))
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
-            f.flush()
-            os.fsync(f.fileno())
         os.replace(tmp, path)
         tmp = None
     finally:
@@ -131,6 +189,19 @@ def write_atomic(path: Path, data: bytes) -> None:
                 os.unlink(tmp)
             except OSError:
                 pass
+
+
+def cleanup_tmp(folder: Path, max_age_s: float = TMP_MAX_AGE_S) -> None:
+    """Delete leftover ``status.*.tmp`` files (a crash between mkstemp and replace) older than `max_age_s`."""
+    try:
+        for p in Path(folder).glob(Path(STATUS_NAME).stem + ".*.tmp"):
+            try:
+                if time.time() - p.stat().st_mtime > max_age_s:
+                    p.unlink()
+            except OSError:
+                pass
+    except OSError:
+        pass
 
 
 # ------------------------------------------------------------------ local HTTP API
@@ -148,6 +219,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -186,7 +258,43 @@ class _Handler(BaseHTTPRequestHandler):
 class _Server(ThreadingHTTPServer):
     allow_reuse_address = False        # on Windows SO_REUSEADDR would let another process share the port
     daemon_threads = True
+    request_queue_size = 16
     snapshot: bytes = b"{}"
+
+    def __init__(self, *a, **kw) -> None:
+        self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        super().__init__(*a, **kw)
+
+    def server_bind(self) -> None:
+        excl = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)     # Windows: nobody else may bind this port
+        if excl is not None:
+            self.socket.setsockopt(socket.SOL_SOCKET, excl, 1)
+        super().server_bind()
+
+    def process_request(self, request, client_address) -> None:
+        if not self._slots.acquire(blocking=False):             # too many open connections: drop this one
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address) -> None:
+        def _cut() -> None:                                     # overall per-request deadline
+            try:
+                request.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+        timer = threading.Timer(REQUEST_DEADLINE_S, _cut)
+        timer.daemon = True
+        timer.start()
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            timer.cancel()
+            self._slots.release()
 
 
 class LocalApi:
@@ -264,6 +372,9 @@ class Integrations:
         self._devices: list = []
         self._rates: dict | None = None
         self._last_sig: str | None = None
+        self._last_write = 0.0
+        self._removed = False              # the file is known to be gone: don't unlink on every update
+        self._tmp_cleaned = False
         self._api_port: int | None = None
         self.api_busy = False              # the configured port could not be bound (shown as a hint)
 
@@ -295,7 +406,7 @@ class Integrations:
             self._remove_file()
             self._stop_api()
             return
-        status = build_status(self._devices, self._cfg, self._rates)
+        status = build_status(self._devices, self._cfg, self._rates, salt=load_salt(self._path.parent))
         if want_file:
             self._write_file(status)
         else:
@@ -306,8 +417,12 @@ class Integrations:
             self._stop_api()
 
     def _write_file(self, status: dict) -> None:
+        if not self._tmp_cleaned:
+            self._tmp_cleaned = True
+            cleanup_tmp(self._path.parent)
         sig = content_signature(status)
-        if sig == self._last_sig and self._path.exists():
+        if (sig == self._last_sig and time.monotonic() - self._last_write < REFRESH_S
+                and self._path.exists()):
             return
         try:
             write_atomic(self._path, encode(status))
@@ -315,13 +430,18 @@ class Integrations:
             log.warning("status.json not written (%s)", type(e).__name__)
             return
         self._last_sig = sig
+        self._last_write = time.monotonic()
+        self._removed = False
 
     def _remove_file(self) -> None:
         self._last_sig = None
+        if self._removed:
+            return
         try:
             self._path.unlink()
+            self._removed = True
         except FileNotFoundError:
-            pass
+            self._removed = True
         except OSError as e:
             log.warning("status.json not removed (%s)", type(e).__name__)
 
@@ -362,10 +482,23 @@ def read_status_for_cli(base: Path | None = None, config_path: Path | None = Non
         raw = json.loads(cfg_file.read_text(encoding="utf-8"))
         if not (isinstance(raw, dict) and raw.get("status_json_enabled") is True):
             return empty, EXIT_NO_DATA
-        data = json.loads(status_path(base).read_text(encoding="utf-8"))
+        with open(status_path(base), "rb") as f:
+            blob = f.read(CLI_MAX_BYTES + 1)
+        if len(blob) > CLI_MAX_BYTES:
+            return empty, EXIT_NO_DATA
+        data = json.loads(blob.decode("utf-8"))
     except (OSError, ValueError):
         return empty, EXIT_NO_DATA
     if not isinstance(data, dict) or data.get("schema") != SCHEMA or not isinstance(data.get("devices"), list):
+        return empty, EXIT_NO_DATA
+    try:
+        stamp = datetime.fromisoformat(str(data.get("updated")))
+        if stamp.tzinfo is None:
+            stamp = stamp.astimezone()
+        age = (datetime.now().astimezone() - stamp).total_seconds()
+    except (ValueError, OverflowError):
+        return empty, EXIT_NO_DATA
+    if age > STALE_AFTER_S:
         return empty, EXIT_NO_DATA
     return json.dumps(data, ensure_ascii=False, indent=2), EXIT_OK
 

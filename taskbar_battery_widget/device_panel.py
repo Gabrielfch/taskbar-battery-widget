@@ -784,6 +784,10 @@ class DevicePanel(QFrame):
         w.setStyleSheet(f"QFrame#row {{ background: {_hex(st.bg)}; border: {border}; "
                         f"border-radius: 6px; }}")
         desc = f"{row.name}, {level_text(row)}"
+        if row.parts_text:
+            desc += f", {row.parts_text}"
+        if row.muted:
+            desc += f", {i18n.tr_in(lang, 'al_muted_tip')}"
         h = QHBoxLayout(w)
         h.setContentsMargins(self._s(ROW_MARGIN_L), self._s(4), self._s(ROW_MARGIN_R), self._s(4))
         h.setSpacing(self._s(ROW_SPACING))
@@ -825,6 +829,13 @@ class DevicePanel(QFrame):
             f.setItalic(True)
             status.setFont(f)
         cv.addWidget(status)
+        if row.parts_text:      # earbuds L / R / case: its own line so it wraps without cutting a value
+            parts = QLabel(row.parts_text)
+            parts.setTextFormat(Qt.TextFormat.PlainText)
+            parts.setWordWrap(True)
+            parts.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            parts.setStyleSheet(f"color: {_hex(st.fg)}; background: transparent;")
+            cv.addWidget(parts)
         h.addWidget(cell, 1)
         if row.muted:
             bell = QLabel()
@@ -1467,6 +1478,18 @@ class DevicePanel(QFrame):
         j = max(0, min(len(buttons) - 1, buttons.index(obj) + step))
         buttons[j].setFocus(Qt.FocusReason.TabFocusReason)
 
+    def _open_focused_row_menu(self) -> bool:
+        """Keyboard way to the row context menu (Menu key / Shift+F10): opens it at the focused row button."""
+        w = self.focusWidget()
+        key = self._key_of(w) if w is not None else None
+        if key is None:
+            return False
+        menu = self._row_menu(key)
+        if menu is None:
+            return False
+        menu.exec(w.mapToGlobal(w.rect().bottomLeft()))
+        return True
+
     def keyPressEvent(self, ev) -> None:
         if ev.key() == Qt.Key.Key_Escape:
             if self.in_settings:
@@ -1476,6 +1499,10 @@ class DevicePanel(QFrame):
             return
         if self.in_settings:
             super().keyPressEvent(ev)
+            return
+        shift_f10 = ev.key() == Qt.Key.Key_F10 and bool(ev.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+        if (ev.key() == Qt.Key.Key_Menu or shift_f10) and self._open_focused_row_menu():
+            ev.accept()
             return
         if ev.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down) and self._nav:
             self._move_focus(self.focusWidget() or self, -1 if ev.key() == Qt.Key.Key_Up else 1)

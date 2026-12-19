@@ -1125,6 +1125,15 @@ def draw_pin(painter: QPainter, rect: QRectF, color: QColor, _flag: bool = True)
     painter.restore()
 
 
+def draw_overlay(painter: QPainter, rect: QRectF, color: QColor, _flag: bool = True) -> None:
+    """Layers: a card floating over another one (the on-screen overlay)."""
+    _stroked(painter, rect, color)
+    _poly(painter, [(12, 3), (21, 8), (12, 13), (3, 8)], close=True)
+    _poly(painter, [(3, 12.5), (12, 17.5), (21, 12.5)])
+    _poly(painter, [(3, 16.5), (12, 21.5), (21, 16.5)])
+    painter.restore()
+
+
 def draw_search(painter: QPainter, rect: QRectF, color: QColor, _flag: bool = True) -> None:
     """Magnifying glass."""
     _stroked(painter, rect, color)
@@ -1136,7 +1145,7 @@ def draw_search(painter: QPainter, rect: QRectF, color: QColor, _flag: bool = Tr
 _GLYPHS = {"search": draw_search, "chevron_right": draw_chevron_right, "chevron_down": draw_chevron_down,
            "chevron_up": draw_chevron_up, "back": draw_back, "sources": draw_sources, "alerts": draw_bell, "bell_off": draw_bell_off,
            "logs": draw_doc, "personalization": draw_palette, "position": draw_pin,
-           "integrations": draw_sources}
+           "integrations": draw_sources, "overlay": draw_overlay}
 
 
 def glyph_icon(name: str, size: int, color: QColor) -> QIcon:

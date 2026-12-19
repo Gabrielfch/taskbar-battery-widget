@@ -26,7 +26,7 @@ def _fmt(part) -> str:
     pct, charging = part
     if pct is None:
         return "—"
-    return f"⚡ {pct} %" if charging else f"{pct} %"
+    return f"⚡\u00a0{pct}\u00a0%" if charging else f"{pct}\u00a0%"
 
 
 def parts_text(parts, lang: str | None = None) -> str:
@@ -36,7 +36,9 @@ def parts_text(parts, lang: str | None = None) -> str:
     try:
         left, right, case = parts
         from . import i18n
-        return i18n.tr_in(lang or i18n.get_language(), "eb_parts",
-                          l=_fmt(left), r=_fmt(right), c=_fmt(case))
+        raw = i18n.tr_in(lang or i18n.get_language(), "eb_parts", l="{l}", r="{r}", c="{c}")
+        for k in ("l", "r", "c"):       # the side label stays glued to its value when the line wraps
+            raw = raw.replace(" {%s}" % k, "\u00a0{%s}" % k)
+        return raw.format(l=_fmt(left), r=_fmt(right), c=_fmt(case))
     except Exception:
         return ""
