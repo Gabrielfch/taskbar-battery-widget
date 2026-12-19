@@ -74,6 +74,26 @@ def test_voltage_and_adc_decode():
     assert hidpp.decode_adc(bytes([0x0F, 0xA0, 0x01])) == (hidpp.voltage_to_percent(4000), True)
 
 
+def test_voltage_while_charging_discounts_the_charge_rise():
+    # Real G915 on the charger: 3849 mV, flags 0x80; G HUB showed 36 % at the same moment.
+    pct, charging = hidpp.decode_voltage(bytes([0x0F, 0x09, 0x80]))
+    assert charging is True and 33 <= pct <= 40
+    assert pct < hidpp.voltage_to_percent(3849)
+    # Same voltage off the charger keeps the plain curve (real G903: 3994 mV, G HUB 83 %).
+    assert hidpp.decode_voltage(bytes([0x0F, 0x9A, 0x00])) == (hidpp.voltage_to_percent(3994), False)
+    assert 82 <= hidpp.voltage_to_percent(3994) <= 86
+
+
+def test_voltage_end_of_charge_reports_full():
+    assert hidpp.decode_voltage(bytes([0x10, 0x40, 0x81])) == (100, True)
+    assert hidpp.decode_voltage(bytes([0x10, 0x40, 0x80]))[0] < 100
+
+
+def test_charging_curve_is_monotonic_and_bounded():
+    vals = [hidpp.charging_voltage_to_percent(mv) for mv in range(3400, 4400, 10)]
+    assert vals == sorted(vals) and vals[0] == 0 and vals[-1] == 100
+
+
 def test_name_chunks():
     assert hidpp.decode_name_length(bytes([9, 0, 0])) == 9
     assert hidpp.decode_name_chunk(b"G915 WI\x00\x00") == "G915 WI"

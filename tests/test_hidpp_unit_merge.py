@@ -137,7 +137,7 @@ def test_receiver_plus_usb_same_unit_is_one_device():
     d = devs[0]
     assert d.id == "logi:c547:01" and d.name.startswith("G915 WIRELESS")
     assert d.link == "usb" and d.connected and d.charging is True
-    assert d.battery == hidpp.voltage_to_percent(4000)
+    assert d.battery == hidpp.charging_voltage_to_percent(4000)
     assert hidpp.take_absorbed_ids() == {"logi:c33e:ff"}
     assert not hasattr(d, "_unit_id")
 
@@ -150,7 +150,7 @@ def test_mouse_other_receiver_and_pid_merges_too():
                                   charging=True)])}
     devs = hidpp.scan_logitech(infos, factory(ifaces))
     assert [d.id for d in devs] == ["logi:c539:02"]
-    assert devs[0].link == "usb" and devs[0].charging and devs[0].battery == hidpp.voltage_to_percent(4100)
+    assert devs[0].link == "usb" and devs[0].charging and devs[0].battery == hidpp.charging_voltage_to_percent(4100)
 
 
 def test_keyboard_and_mouse_together_merge_across_groups():
@@ -225,7 +225,7 @@ def test_usb_only_after_receiver_scan_takes_receiver_id():
     assert len(devs) == 1
     d = devs[0]
     assert d.id == "logi:c547:01" and d.name == first[0].name
-    assert d.link == "usb" and d.charging is True and d.battery == hidpp.voltage_to_percent(4000)
+    assert d.link == "usb" and d.charging is True and d.battery == hidpp.charging_voltage_to_percent(4000)
     assert hidpp.take_absorbed_ids() == {"logi:c33e:ff"}
     # back on the receiver: unchanged
     back = hidpp.scan_logitech(rx, fac)

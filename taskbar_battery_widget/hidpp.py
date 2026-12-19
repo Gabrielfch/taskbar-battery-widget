@@ -208,6 +208,15 @@ def voltage_to_percent(mv: int) -> int:
     return 0
 
 
+# The charge current lifts the cell voltage, so a raw reading on the charger overstates the level
+# (G915 at 36 % in G HUB reports ~3849 mV while charging). Subtract the typical rise first.
+CHARGE_RISE_MV = 110
+
+
+def charging_voltage_to_percent(mv: int) -> int:
+    return voltage_to_percent(mv - CHARGE_RISE_MV)
+
+
 _LEVEL_FLAG_PCT = ((8, 100), (4, 55), (2, 15), (1, 5))     # full, good, low, critical
 
 
@@ -243,7 +252,12 @@ def decode_voltage(params: bytes) -> tuple[int, bool] | None:
     mv = (params[0] << 8) | params[1]
     if mv < 2500 or mv > 5000:
         return None
-    return voltage_to_percent(mv), bool(params[2] & 0x80)
+    flags = params[2]
+    if not flags & 0x80:
+        return voltage_to_percent(mv), False
+    if flags & 0x07 == 1:                   # charge status 1: end of charge
+        return 100, True
+    return charging_voltage_to_percent(mv), True
 
 
 def decode_adc(params: bytes) -> tuple[int, bool] | None:
