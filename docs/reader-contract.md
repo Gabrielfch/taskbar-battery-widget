@@ -81,30 +81,45 @@ Rules
 - A paired Bluetooth device whose 48-bit address matches an advert newer than 120 s gets its level and
   charging state from it (lowest bud, else case) plus the three parts for the UI. Entries older than 10 min
   are dropped. Addresses are held in memory only: never logged, never written to a file.
+- Proximity fallback: many Fast Pair earbuds advertise from a rotating private address unrelated to the paired
+  one, so they never match by address. Such adverts (RSSI known, -126..-1) are recorded in a separate bounded
+  store (32 entries, 30 s, smoothed RSSI) ONLY while armed: exactly ONE connected Bluetooth `headset`/`earbuds`/
+  `headphones` device that is not AirPods/Beats-named has no address entry at all (any entry younger than 10 min
+  rules a device out, not only the 120 s fresh window). Two or more candidates connected: nothing. The store is
+  emptied when the single candidate changes. The strongest fresh advert with smoothed RSSI >= -65 dBm (roughly
+  the same room / desk) is used; another advert within 6 dB with a different left/right reading makes it
+  ambiguous and nothing is shown (the last pick is held 15 s while something fresh is still heard).
+- Consistency gate (any connected Classic headset is a candidate, so another device's adverts must not leak in):
+  when Windows reports a level for the device, the advert's level (lowest bud, else case) must be within 10
+  points of it (charging may differ), otherwise it is ignored and not held; when Windows reports no level, the
+  smoothed RSSI must be >= -60 dBm. The address match always wins; a level already reported by Windows is kept
+  and only the parts are attached. UNAUTHENTICATED: a nearby device could be mistaken for the paired one, or
+  fake the level; nothing is shown when unsure.
 
-## Beta reader: AirPods / Beats via Apple proximity pairing adverts (`apple_pods.py`, `ble_adverts.py`)
-- Gated by the beta readers flag AND the Bluetooth source, and additionally armed only while a CONNECTED
-  Bluetooth device is named like AirPods/Beats. A SECOND passive `BluetoothLEAdvertisementWatcher` (PASSIVE, no
-  connect/pair/scan request/write) filters Manufacturer Specific Data (AD `0xFF`) starting with `4C 00 07`; it
-  is created when the first such device connects and stopped (and its store emptied) when none is left or
-  beta readers / Bluetooth are turned off. Starts respect a 60 s restart spacing. If the OS-side filter cannot
-  be applied the watcher is not started. Per event the gate is checked before any buffer is read and at most
-  32 bytes of manufacturer data are copied. The Fast Pair watcher is unchanged. `stop()` stops both.
-- Parsed (offsets after the company id): model id (LITTLE endian: `0E 20` is `0x200E`, AirPods Pro), status
-  byte (bit `0x20` decides whether the pod nibbles are swapped), pod nibbles, case nibble and charging flags.
-  Nibble 0..10 = value x 10 % (10 % steps), `0xF` and 11..14 unknown. Single-unit headphones (AirPods Max,
-  Beats Solo3/Studio3/Studio Pro) report one level as `left`. The lid counter and the encrypted tail are ignored.
-- Matching is by PROXIMITY and UNAUTHENTICATED: AirPods advertise from a rotating random address unrelated to
-  the Classic address, so nothing is matched by address, and anyone can broadcast such a frame. Someone very
-  close can therefore fake the shown level, and that level also reaches alerts, history and the local API /
-  `status.json`. Cap 32 entries, entries older than 30 s dropped, sweep every 5 s, addresses never logged or
-  stored.
-- Selection: each address keeps an exponential moving average of its RSSI (alpha 0.3; samples >= 0 or < -127
-  are ignored). A connected device of that family takes the strongest advert >= -80 dBm whose known model
-  family fits its name (name matching uses word boundaries: "Heartbeats" or "Fair Pods" never match). Adverts of
-  unknown models are used only when nothing else is in range. Adverts within 6 dB that are the SAME set (equal
-  model, left/right equal where both known; case/charging ignored, each bud may use its own address) are
-  merged; a DIFFERENT set within 6 dB means nothing is shown. The last pick per device is held for 15 s when
-  it would flicker to nothing. Two connected devices of the same family are not guessed.
-- Fast Pair data always wins. When Windows already reports a level for the device it is kept (battery and
-  charging); the advert then only adds the left / right / case parts, and fills the level only when Windows has none.
+## Beta reader: AirPods / Beats via Apple proximity pairing adverts (`apple_pods.py`, `ble_adverts.py`)
+
+- Gated by the beta readers flag AND the Bluetooth source, and additionally armed only while a CONNECTED
+  Bluetooth device is named like AirPods/Beats. A SECOND passive `BluetoothLEAdvertisementWatcher` (PASSIVE, no
+  connect/pair/scan request/write) filters Manufacturer Specific Data (AD `0xFF`) starting with `4C 00 07`; it
+  is created when the first such device connects and stopped (and its store emptied) when none is left or
+  beta readers / Bluetooth are turned off. Starts respect a 60 s restart spacing. If the OS-side filter cannot
+  be applied the watcher is not started. Per event the gate is checked before any buffer is read and at most
+  32 bytes of manufacturer data are copied. The Fast Pair watcher is unchanged. `stop()` stops both.
+- Parsed (offsets after the company id): model id (LITTLE endian: `0E 20` is `0x200E`, AirPods Pro), status
+  byte (bit `0x20` decides whether the pod nibbles are swapped), pod nibbles, case nibble and charging flags.
+  Nibble 0..10 = value x 10 % (10 % steps), `0xF` and 11..14 unknown. Single-unit headphones (AirPods Max,
+  Beats Solo3/Studio3/Studio Pro) report one level as `left`. The lid counter and the encrypted tail are ignored.
+- Matching is by PROXIMITY and UNAUTHENTICATED: AirPods advertise from a rotating random address unrelated to
+  the Classic address, so nothing is matched by address, and anyone can broadcast such a frame. Someone very
+  close can therefore fake the shown level, and that level also reaches alerts, history and the local API /
+  `status.json`. Cap 32 entries, entries older than 30 s dropped, sweep every 5 s, addresses never logged or
+  stored.
+- Selection: each address keeps an exponential moving average of its RSSI (alpha 0.3; samples >= 0 or <= -127
+  are ignored). A connected device of that family takes the strongest advert >= -80 dBm whose known model
+  family fits its name (name matching uses word boundaries: "Heartbeats" or "Fair Pods" never match). Adverts of
+  unknown models are used only when nothing else is in range. Adverts within 6 dB that are the SAME set (equal
+  model, left/right equal where both known; case/charging ignored, each bud may use its own address) are
+  merged; a DIFFERENT set within 6 dB means nothing is shown. The last pick per device is held for 15 s when
+  it would flicker to nothing. Two connected devices of the same family are not guessed.
+- Fast Pair data always wins. When Windows already reports a level for the device it is kept (battery and
+  charging); the advert then only adds the left / right / case parts, and fills the level only when Windows has none.

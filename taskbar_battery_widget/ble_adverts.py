@@ -3,7 +3,9 @@
 Two sources, each with its own passive `BluetoothLEAdvertisementWatcher`:
 
 * Google Fast Pair (AdvertStore): matched by the 48-bit address of a paired device. Runs while the beta
-  readers and the Bluetooth source are on.
+  readers and the Bluetooth source are on. Adverts from an unrelated (rotating private) address go to
+  ProximityStore, which is armed only while exactly the situation "a connected headset got no address match"
+  exists and then picks the strongest nearby advert (heuristic, same ideas as AppleStore).
 * Apple AirPods / Beats proximity pairing (AppleStore): matched heuristically by name family and signal
   strength, because AirPods advertise from a rotating random address. Runs ONLY while a connected
   AirPods/Beats-named device exists (`set_armed`), and only sees Apple manufacturer data (`4C 00 07`).
@@ -43,6 +45,14 @@ APPLE_MIN_RSSI = -80       # dBm; weaker adverts are too far away to be "the" ne
 APPLE_AMBIGUITY_DB = 6
 APPLE_RSSI_ALPHA = 0.3     # exponential moving average weight of the newest RSSI sample
 APPLE_HOLD_S = 15.0        # a pick is kept this long when the current one flickers to None
+PROX_MAX_ENTRIES = 32
+PROX_MAX_AGE_S = 30.0      # unmatched Fast Pair adverts are kept briefly
+PROX_MIN_RSSI = -65        # dBm; general floor (roughly the same room / desk)
+PROX_NO_LEVEL_MIN_RSSI = -60   # dBm; stricter floor when Windows reports no level to cross-check against
+PROX_LEVEL_TOLERANCE = 10  # points; the advert must agree with the level Windows reports within this
+PROX_AMBIGUITY_DB = 6
+PROX_HOLD_S = 15.0
+_FALLBACK_KINDS = ("headset", "earbuds", "headphones")
 _MFR_MAX_BYTES = 32        # at most this many bytes of manufacturer data are copied out of WinRT
 _STATUS_DEAD = (2, 3, 4)   # Stopping, Stopped, Aborted
 
@@ -139,6 +149,19 @@ class AdvertStore:
             return None
         return ent[1]
 
+    def has_recent(self, address, max_age: float = MAX_AGE_S) -> bool:
+        """True when the address (or the paired address it resolves to) has ANY entry younger than `max_age`."""
+        a = address_to_int(address)
+        if a is None:
+            return False
+        a = self._resolve(a)
+        if a is None:
+            return False
+        now = self._clock()
+        with self._lock:
+            ent = self._data.get(a)
+        return ent is not None and now - ent[0] <= max_age
+
     def clear(self) -> None:
         with self._lock:
             self._data.clear()
@@ -188,7 +211,7 @@ class AppleStore:
             rssi = int(rssi)
         except Exception:
             return False
-        if rssi >= 0 or rssi < -127:                # 0 / 127 mean "not available"
+        if rssi >= 0 or rssi <= -127:               # 0 / 127 / -127 mean "not available"
             return False
         pods = apple_pods.parse_manufacturer_data(raw[0] | (raw[1] << 8), raw[2:])
         if pods is None:
@@ -297,6 +320,165 @@ class AppleStore:
                 self._last.pop(key, None)
                 return None
             if held is not None and now - held[0] <= APPLE_HOLD_S:
+                return held[1]
+        return None
+
+    def clear(self) -> None:
+        with self._lock:
+            self._data.clear()
+            self._last.clear()
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._data)
+
+
+class ProximityStore:
+    """Fast Pair adverts whose address does NOT resolve to a paired device: address -> (ts, rssi EMA, Parts).
+
+    HEURISTIC, UNAUTHENTICATED, BETA. Most Fast Pair providers advertise from a rotating private address
+    unrelated to the Classic one. When exactly one connected headset exists, `pick` returns the parts of the
+    strongest fresh advert (smoothed RSSI >= PROX_MIN_RSSI) and gives up (None) when an incompatible reading
+    (left/right differ, unknown = wildcard; case/charging ignored) is within PROX_AMBIGUITY_DB. The last pick
+    per device is held PROX_HOLD_S while something fresh is still heard. Nothing is recorded unless armed.
+
+    Consistency gate (any connected Classic headset is a candidate, so another device's adverts must not leak
+    in): when Windows reports a level for the candidate, the advert's summary level must be within
+    PROX_LEVEL_TOLERANCE points of it (charging may differ); when Windows reports none, the smoothed RSSI must
+    be >= PROX_NO_LEVEL_MIN_RSSI. A rejected pick is neither shown nor held. The store is emptied whenever the
+    single candidate changes (`set_candidate`).
+    """
+
+    def __init__(self, clock=time.monotonic):
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._data: dict[int, tuple[float, float, fastpair.Parts]] = {}
+        self._last: dict = {}
+        self._armed = False
+        self._cand = None
+        self._last_prune = float("-inf")
+
+    def set_armed(self, armed: bool) -> None:
+        with self._lock:
+            self._armed = bool(armed)
+            if not armed:
+                self._data.clear()
+                self._last.clear()
+                self._cand = None
+
+    def set_candidate(self, key) -> None:
+        """Arm for the single candidate `key` (None disarms). A different key empties data and hold."""
+        with self._lock:
+            if key is None:
+                self._armed = False
+                self._data.clear()
+                self._last.clear()
+                self._cand = None
+                return
+            if key != self._cand:
+                self._data.clear()
+                self._last.clear()
+                self._cand = key
+            self._armed = True
+
+    @property
+    def armed(self) -> bool:
+        return self._armed
+
+    def record(self, address: int, rssi: int, service_data: bytes) -> bool:
+        if not self._armed:                           # cheap gate before any parsing
+            return False
+        try:
+            rssi = int(rssi)
+        except Exception:
+            return False
+        if rssi >= 0 or rssi <= -127:               # 0 / 127 / -127 mean "not available"
+            return False
+        parts = fastpair.parse_service_data(service_data)
+        if parts is None:
+            return False
+        now = self._clock()
+        with self._lock:
+            if not self._armed:
+                return False
+            self._prune(now)
+            old = self._data.get(address)
+            if old is None:
+                while len(self._data) >= PROX_MAX_ENTRIES:
+                    oldest = min(self._data, key=lambda k: self._data[k][0])
+                    del self._data[oldest]
+                smooth = float(rssi)
+            else:
+                smooth = APPLE_RSSI_ALPHA * rssi + (1 - APPLE_RSSI_ALPHA) * old[1]
+            self._data[address] = (now, smooth, parts)
+        return True
+
+    def _prune(self, now: float) -> None:
+        if now - self._last_prune < PRUNE_EVERY_S:
+            return
+        self._last_prune = now
+        for k in [k for k, v in self._data.items() if now - v[0] > PROX_MAX_AGE_S]:
+            del self._data[k]
+        for k in [k for k, v in self._last.items() if now - v[0] > PROX_HOLD_S]:
+            del self._last[k]
+
+    @staticmethod
+    def _compatible(a, b) -> bool:
+        for x, y in ((a.left[0], b.left[0]), (a.right[0], b.right[0])):
+            if x is not None and y is not None and x != y:
+                return False
+        return True
+
+    def pick(self, max_age: float = FRESH_S, key=None, windows_battery=None):
+        """Parts of the strongest nearby advert, or None when nothing fresh/strong, ambiguous or inconsistent.
+
+        `windows_battery`: the level Windows reports for the device (int) or None; see the consistency gate."""
+        now = self._clock()
+        with self._lock:
+            self._prune(now)
+            entries = list(self._data.values())
+            held = self._last.get(key) if key is not None else None
+        fresh = [(rssi, parts) for ts, rssi, parts in entries if now - ts <= max_age]
+        cands = sorted((c for c in fresh if c[0] >= PROX_MIN_RSSI), key=lambda c: c[0], reverse=True)
+        result = None
+        rejected = False
+        if cands:
+            best_rssi, best = cands[0]
+            same, ok = [best], True
+            for rssi, parts in cands[1:]:
+                if best_rssi - rssi > PROX_AMBIGUITY_DB:
+                    break
+                if not self._compatible(best, parts):
+                    ok = False
+                    break
+                same.append(parts)
+            if ok:
+                comps = list(best)
+                for o in same[1:]:
+                    for i, c in enumerate(o):
+                        if comps[i][0] is None and c[0] is not None:
+                            comps[i] = c
+                result = fastpair.Parts(*comps)
+                if isinstance(windows_battery, int) and not isinstance(windows_battery, bool):
+                    level = fastpair.summary(result)[0]
+                    rejected = level is None or abs(level - windows_battery) > PROX_LEVEL_TOLERANCE
+                else:
+                    rejected = best_rssi < PROX_NO_LEVEL_MIN_RSSI
+                if rejected:
+                    result = None
+        with self._lock:
+            if rejected:                              # inconsistent with Windows / too weak: no show, no hold
+                if key is not None:
+                    self._last.pop(key, None)
+                return None
+            if result is not None:
+                if key is not None and self._armed:
+                    self._last[key] = (now, result)
+                return result
+            if key is not None and not fresh:
+                self._last.pop(key, None)
+                return None
+            if held is not None and now - held[0] <= PROX_HOLD_S:
                 return held[1]
         return None
 
@@ -494,7 +676,10 @@ class AdvertListener:
         self.store.clear()
 
 
-_listener = AdvertListener()
+_prox = ProximityStore()
+_listener = AdvertListener(
+    callback=lambda address, rssi, data: (_listener.store.record(address, data)
+                                          or _prox.record(address, rssi, data)))
 _apple_listener = AdvertListener(
     AppleStore(),
     functools.partial(_WinRtWatcher, spec=APPLE_SPEC, require_filter=True,
@@ -511,6 +696,7 @@ def set_enabled(enabled: bool) -> None:
         return
     if _listener.has_watcher or len(_listener.store):
         _listener.stop()
+    _prox.set_armed(False)
     set_armed(False)
 
 
@@ -527,6 +713,7 @@ def set_armed(armed: bool) -> None:
 
 def stop() -> None:
     _listener.stop()
+    _prox.set_armed(False)
     set_armed(False)
 
 
@@ -534,14 +721,26 @@ def _is_bt(d) -> bool:
     return getattr(d, "link", "bluetooth") == "bluetooth"
 
 
+def _is_fallback_candidate(d, apple_family) -> bool:
+    return (_is_bt(d) and getattr(d, "connected", False) and getattr(d, "kind", "") in _FALLBACK_KINDS
+            and not apple_family)
+
+
+def _dev_key(d):
+    return getattr(d, "id", None) or getattr(d, "address", None) or getattr(d, "name", None) or "?"
+
+
 def apply(devices, store: AdvertStore | None = None, max_age: float = FRESH_S,
-          apple: AppleStore | None = None) -> list:
-    """Copy of `devices` where connected Bluetooth devices get battery/parts from a fresh Fast Pair entry or,
-    failing that and for AirPods/Beats-named devices, from the heuristic Apple pick."""
+          apple: AppleStore | None = None, prox: ProximityStore | None = None) -> list:
+    """Copy of `devices` where connected Bluetooth devices get battery/parts from a fresh Fast Pair entry
+    (address match), failing that from the proximity fallback (exactly one unmatched connected headset), or,
+    for AirPods/Beats-named devices, from the heuristic Apple pick."""
     if store is None:
         store = _listener.store
     if apple is None:
         apple = _apple_listener.store
+    if prox is None:
+        prox = _prox
     devices = list(devices)
     try:
         store.set_allowed(d.address for d in devices if _is_bt(d) and getattr(d, "address", None))
@@ -560,21 +759,44 @@ def apply(devices, store: AdvertStore | None = None, max_age: float = FRESH_S,
             apple.set_armed(bool(fams))
     except Exception:
         log.debug("Apple arming failed", exc_info=True)
+    addr_parts: dict[int, object] = {}
+    candidates: list[int] = []
+    try:
+        for i, d in enumerate(devices):
+            if _is_bt(d) and getattr(d, "connected", False):
+                p = store.get(d.address, max_age) if getattr(d, "address", None) else None
+                if p is not None:
+                    addr_parts[i] = p
+                elif (_is_fallback_candidate(d, apple_pods.name_family(getattr(d, "name", "")))
+                      and not (getattr(d, "address", None) and store.has_recent(d.address, MAX_AGE_S))):
+                    candidates.append(i)     # a device that resolves by address (any age) is never a guess
+        if len(candidates) == 1:
+            prox.set_candidate(_dev_key(devices[candidates[0]]))
+        else:
+            prox.set_candidate(None)
+    except Exception:
+        log.debug("Fast Pair proximity arming failed", exc_info=True)
+        candidates = []
     out = []
-    for d in devices:
+    for i, d in enumerate(devices):
         try:
             if _is_bt(d) and getattr(d, "connected", False):
-                parts = store.get(d.address, max_age) if getattr(d, "address", None) else None
-                from_apple = False
+                parts = addr_parts.get(i)
+                keep_windows = False
                 if parts is None:
                     f = apple_pods.name_family(getattr(d, "name", ""))
                     if f and fams.get(f) == 1:      # two connected sets of one family: do not guess
                         parts = apple.pick(d.name, max_age, key=getattr(d, "id", None))
-                        from_apple = parts is not None
+                        keep_windows = parts is not None
+                    elif len(candidates) == 1 and candidates[0] == i:
+                        wb = getattr(d, "battery", None)
+                        parts = prox.pick(max_age, key=_dev_key(d),
+                                          windows_battery=wb if isinstance(wb, int) else None)
+                        keep_windows = parts is not None
                 if parts is not None:
                     battery, charging = fastpair.summary(parts)
                     if battery is not None:
-                        if from_apple and getattr(d, "battery", None) is not None:
+                        if keep_windows and getattr(d, "battery", None) is not None:
                             d = dataclasses.replace(d, parts=parts)     # keep the level Windows reports
                         else:
                             d = dataclasses.replace(d, battery=battery, charging=charging, parts=parts)
