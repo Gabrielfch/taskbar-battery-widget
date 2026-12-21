@@ -28,6 +28,9 @@ _FAST_PAIR_UUID_LE = b"\x2c\xfe"
 _STATUS_DEAD = (2, 3, 4)   # Stopping, Stopped, Aborted
 
 
+LOW32 = 0xFFFFFFFF
+
+
 def address_to_int(value) -> int | None:
     """"AA:BB:CC:DD:EE:FF" / "aabbccddeeff" / int -> int; None when it is not a 48-bit address."""
     if isinstance(value, bool):
@@ -43,6 +46,11 @@ class AdvertStore:
 
     Only addresses in the allow-set (paired Bluetooth devices, see `set_allowed`) are kept; with an empty
     allow-set nothing is recorded. The store holds at most MAX_ENTRIES and prunes at most every PRUNE_EVERY_S.
+
+    Some earbuds (e.g. Redmi Buds 6 Active) pair over Classic but advertise from an LE address that keeps the
+    low 32 bits of the Classic one and changes the top 16. An advert whose address is not paired is therefore
+    attributed to the paired address with the same low 32 bits, when exactly one paired address has them;
+    entries are always keyed by the paired address.
     """
 
     def __init__(self, clock=time.monotonic):
@@ -50,17 +58,33 @@ class AdvertStore:
         self._lock = threading.Lock()
         self._data: dict[int, tuple[float, fastpair.Parts]] = {}
         self._allowed: frozenset[int] = frozenset()
+        self._low32: dict[int, int] = {}
         self._last_prune = float("-inf")
 
     def set_allowed(self, addresses) -> None:
         allowed = frozenset(a for a in (address_to_int(x) for x in addresses) if a is not None)
+        low: dict[int, int] = {}
+        clash: set[int] = set()
+        for a in allowed:
+            k = a & LOW32
+            if k in low:
+                clash.add(k)
+            low[k] = a
+        low32 = {k: v for k, v in low.items() if k not in clash}
         with self._lock:
             self._allowed = allowed
+            self._low32 = low32
             for k in [k for k in self._data if k not in allowed]:
                 del self._data[k]
 
+    def _resolve(self, address: int) -> int | None:
+        if address in self._allowed:
+            return address
+        return self._low32.get(address & LOW32)
+
     def record(self, address: int, service_data: bytes) -> bool:
-        if address not in self._allowed:         # cheap check first (frozenset swap is atomic)
+        address = self._resolve(address)         # cheap check first (dict/frozenset swaps are atomic)
+        if address is None:
             return False
         parts = fastpair.parse_service_data(service_data)
         if parts is None:
