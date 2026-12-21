@@ -5,6 +5,8 @@ table registered for the code in `_TABLES`. To add a language (e.g. Portuguese "
   1. add `"pt": "Português"` to LANGUAGES;
   2. write a dict `PT = {...}` with the same keys as EN (a missing key falls back to the English text);
   3. register it: `_TABLES["pt"] = PT`.
+Traditional Chinese uses the code "zh-tw" (module i18n_zh_tw); normalize_language() maps the Windows
+locales zh-TW, zh-HK, zh-MO and zh-Hant* to it and zh-CN, zh-SG and zh-Hans* to "zh".
 The Settings selector, the config validation (`language`) and the system-language detection pick it up.
 
 Stable keys (use `tr(key, **kw)`; unknown keys return the key itself):
@@ -414,7 +416,7 @@ ES = {
     "warn_left_needs_centered": "La posición izquierda necesita los iconos de Windows centrados; se usa la derecha.",
     "razer_wake_hint_title": "El dongle Razer no responde",
     "razer_wake_hint_body": "El dongle de tu BlackShark V2 Pro solo informa de la batería cuando Razer Synapse lo activa. Puedes activar Configuración ▸ Fuentes ▸ Activar dongles Razer sin Synapse.",
-    "pos_left_fallback": "Barra de tareas, izquierda (requiere iconos centrados)",
+    "pos_left_fallback": "Barra de tareas, izq. (iconos centrados)",
     "menu_float_anchor": "Posición flotante",
     "anchor_top-left": "Arriba izquierda", "anchor_top-center": "Arriba centro",
     "anchor_top-right": "Arriba derecha", "anchor_middle-left": "Centro izquierda",
@@ -681,7 +683,7 @@ PT = {
     "warn_left_needs_centered": "A posição à esquerda requer os ícones do Windows centralizados; a da direita será usada.",
     "razer_wake_hint_title": "O dongle Razer não responde",
     "razer_wake_hint_body": "O dongle do seu BlackShark V2 Pro só informa a bateria depois que o Razer Synapse o ativa. Você pode ativar Configurações ▸ Fontes ▸ Ativar dongles Razer sem o Synapse.",
-    "pos_left_fallback": "Barra de tarefas, esquerda (requer ícones centralizados)",
+    "pos_left_fallback": "Barra de tarefas, esq. (ícones centrados)",
     "menu_float_anchor": "Posição flutuante",
     "anchor_top-left": "Superior esquerdo", "anchor_top-center": "Superior central", "anchor_top-right": "Superior direito",
     "anchor_middle-left": "Meio esquerdo", "anchor_middle-right": "Meio direito",
@@ -948,7 +950,7 @@ FR = {
     "warn_left_needs_centered": "La position à gauche nécessite les icônes Windows centrées ; celle de droite est utilisée.",
     "razer_wake_hint_title": "Le dongle Razer ne répond pas",
     "razer_wake_hint_body": "Le dongle de votre BlackShark V2 Pro n'indique la batterie qu'après son activation par Razer Synapse. Vous pouvez activer Paramètres ▸ Sources ▸ Activer les dongles Razer sans Synapse.",
-    "pos_left_fallback": "Barre des tâches, à gauche (icônes centrées requises)",
+    "pos_left_fallback": "Barre des tâches, g. (icônes centrées)",
     "menu_float_anchor": "Position flottante",
     "anchor_top-left": "En haut à gauche", "anchor_top-center": "En haut au centre", "anchor_top-right": "En haut à droite",
     "anchor_middle-left": "Au milieu à gauche", "anchor_middle-right": "Au milieu à droite",
@@ -1170,7 +1172,7 @@ RU = {
     "wireless_devices": "2.4 GHz и USB",
     "razer_dongle_wake": "Активировать адаптеры Razer без Synapse",
     "razer_dongle_wake_tip": "Отправляет собственную команду активации Razer на адаптер 2.4 GHz BlackShark V2 Pro, чтобы он сообщал заряд без Synapse. Сохранённые настройки не меняются, активация сбрасывается при отключении адаптера.",
-    "beta_readers": "Бета-считыватели (экспериментальные устройства)",
+    "beta_readers": "Бета-считыватели (тестовые)",
     "beta_readers_tip": "Включает считыватели для устройств с менее надёжно известным протоколом (отмечены 🧪 в README). Они отправляют только команды чтения/запроса. По умолчанию выключено.",
     "bluetooth_source": "Bluetooth",
     "menu_settings": "Настройки", "menu_logs": "Журналы", "menu_personalization": "Персонализация",
@@ -1180,7 +1182,7 @@ RU = {
     "menu_colors": "Цвета", "menu_icon_style": "Стиль значков",
     "menu_panel_size": "Размер панели", "panel_size_compact": "Компактный", "panel_size_normal": "Обычный", "panel_size_large": "Большой",
     "menu_ui_scale": "Масштаб интерфейса", "menu_language": "Язык", "lang_auto": "Авто (система)",
-    "palette_classic": "Классическая", "palette_colorblind": "Для дальтоников (синий/оранжевый)",
+    "palette_classic": "Классическая", "palette_colorblind": "Для дальтоников",
     "palette_pastel": "Пастельная", "palette_high_contrast": "Высокий контраст",
     "palette_mono": "Монохромная", "palette_custom": "Своя...",
     "icon_outline": "Контур", "icon_filled": "Заливка", "icon_simple": "Простой",
@@ -1215,14 +1217,14 @@ RU = {
     "warn_left_needs_centered": "Для положения слева нужны значки Windows по центру; используется положение справа.",
     "razer_wake_hint_title": "Адаптер Razer не отвечает",
     "razer_wake_hint_body": "Адаптер BlackShark V2 Pro сообщает заряд только после активации в Razer Synapse. Можно включить Настройки ▸ Источники ▸ Активировать адаптеры Razer без Synapse.",
-    "pos_left_fallback": "Панель задач, слева (нужны значки по центру)",
+    "pos_left_fallback": "Панель задач, слева (значки по центру)",
     "menu_float_anchor": "Плавающее положение",
     "anchor_top-left": "Сверху слева", "anchor_top-center": "Сверху по центру", "anchor_top-right": "Сверху справа",
     "anchor_middle-left": "По центру слева", "anchor_middle-right": "По центру справа",
     "anchor_bottom-left": "Снизу слева", "anchor_bottom-center": "Снизу по центру",
     "anchor_bottom-right": "Снизу справа",
     "monitor_disconnected": "Монитор отключён (используется основной)",
-    "menu_fs_position": "В полноэкранном режиме", "fs_pos_same": "Как обычно",
+    "menu_fs_position": "Полный экран", "fs_pos_same": "Как обычно",
     "fs_pos_needs_visible": "Включите «Показывать в полноэкранном режиме»",
     "floating_hint": "Перетащите виджет, чтобы переместить его, или выберите угол в разделе «Плавающее положение».",
     "show_all": "Показать все на панели задач",
@@ -1892,20 +1894,25 @@ JA = {
 # Supported UI languages: code -> name in its own language (shown like that in the language selector).
 LANGUAGES = {"es": "Español", "en": "English", "pt": "Português", "fr": "Français",
              "ru": "Русский", "zh": "简体中文", "ja": "日本語", "de": "Deutsch", "it": "Italiano",
-             "ko": "한국어", "pl": "Polski", "tr": "Türkçe"}
+             "ko": "한국어", "pl": "Polski", "tr": "Türkçe", "uk": "Українська", "nl": "Nederlands",
+             "zh-tw": "繁體中文"}
 FALLBACK_LANGUAGE = "en"
 _TABLES = {"en": EN, "es": ES, "pt": PT, "fr": FR, "ru": RU, "zh": ZH, "ja": JA}
 
 
 def _register_language_modules() -> None:
-    """Languages kept in their own module (i18n_<code>.py): German, Italian, Korean, Polish, Turkish."""
+    """Languages kept in their own module (i18n_<code>.py): German, Italian, Korean, Polish, Turkish,
+    Ukrainian, Dutch and Traditional Chinese (code "zh-tw", module i18n_zh_tw)."""
     from .i18n_de import DE
     from .i18n_it import IT
     from .i18n_ko import KO
+    from .i18n_nl import NL
     from .i18n_pl import PL
     from .i18n_tr import TR
+    from .i18n_uk import UK
+    from .i18n_zh_tw import ZH_TW
 
-    _TABLES.update({"de": DE, "it": IT, "ko": KO, "pl": PL, "tr": TR})
+    _TABLES.update({"de": DE, "it": IT, "ko": KO, "pl": PL, "tr": TR, "uk": UK, "nl": NL, "zh-tw": ZH_TW})
 
 
 _register_language_modules()
@@ -1935,13 +1942,20 @@ _merge_feature_strings()
 # code -> (order of day "d", month "m", year "y", separator); missing = English (m/d/y, "/").
 DATE_STYLE = {"es": ("dmy", "/"), "pt": ("dmy", "/"), "fr": ("dmy", "/"), "ru": ("dmy", "."),
               "zh": ("ymd", "/"), "ja": ("ymd", "/"), "en": ("mdy", "/"), "de": ("dmy", "."),
-              "it": ("dmy", "/"), "ko": ("ymd", "."), "pl": ("dmy", "."), "tr": ("dmy", ".")}
-DECIMAL_COMMA = frozenset({"es", "pt", "fr", "ru", "de", "it", "pl", "tr"})
+              "it": ("dmy", "/"), "ko": ("ymd", "."), "pl": ("dmy", "."), "tr": ("dmy", "."),
+              "uk": ("dmy", "."), "nl": ("dmy", "-"), "zh-tw": ("ymd", "/")}
+DECIMAL_COMMA = frozenset({"es", "pt", "fr", "ru", "de", "it", "pl", "tr", "uk", "nl"})
+
+# Windows locale names that mean Traditional Chinese: zh-TW, zh-HK, zh-MO, zh-Hant, zh-Hant-TW ...
+_TRADITIONAL_CHINESE = ("tw", "hk", "mo", "hant", "cht")
 
 
 def normalize_language(lang) -> str:
     """"es-MX" / "ES" -> "es"; a code that is not supported -> the fallback language (English)."""
-    code = str(lang or "").lower().replace("_", "-").split("-")[0]
+    parts = str(lang or "").lower().replace("_", "-").split("-")
+    code = parts[0]
+    if code == "zh" and "hans" not in parts and any(p in _TRADITIONAL_CHINESE for p in parts[1:]):
+        code = "zh-tw"
     return code if code in LANGUAGES and code in _TABLES else FALLBACK_LANGUAGE
 
 

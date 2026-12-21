@@ -66,8 +66,9 @@ BlackShark V2 Pro 2.4 GHz dongle; it is reported to reset when the dongle is unp
 - Turns red at or below a configurable low threshold; low-battery notifications with cooldown.
 - Estimated "charging" state, hides over fullscreen apps, tray menu (refresh, show disconnected,
   notifications, low threshold, start with Windows, quit).
-- UI in 7 languages (English, Spanish, Portuguese, French, Russian, Simplified Chinese, Japanese), following
-  the Windows language by default; see [Languages](#languages).
+- UI in 15 languages (English, Spanish, Portuguese, French, Russian, Simplified and Traditional Chinese, Japanese,
+  German, Italian, Korean, Polish, Turkish, Ukrainian, Dutch), following the Windows language by default; see
+  [Languages](#languages).
 - Global hotkey (default `Ctrl+Alt+B`, configurable in *Settings > Overlay*) that shows every device's battery in a
   click-through overlay for 3/5/10 s in a screen corner; it never takes focus. It works over windowed and
   borderless-fullscreen apps, but not over games in exclusive fullscreen (DirectX), like the widget itself.
@@ -284,13 +285,18 @@ Windows "Show animations" setting (or can be forced on/off).
 ## Languages
 
 Available languages: English, Español (Spanish), Português (Portuguese, Brazilian), Français (French),
-Русский (Russian), 简体中文 (Simplified Chinese) and 日本語 (Japanese).
+Русский (Russian), 简体中文 (Simplified Chinese), 繁體中文 (Traditional Chinese, Taiwan), 日本語 (Japanese),
+Deutsch (German), Italiano (Italian), 한국어 (Korean), Polski (Polish), Türkçe (Turkish), Українська (Ukrainian)
+and Nederlands (Dutch).
 
 Choose one in *Settings ▸ Personalization ▸ Language*. *Automatic* follows the Windows language and falls
-back to English when it is not one of the above. Dates, decimal separators and time units follow each language.
+back to English when it is not one of the above (Windows locales zh-TW, zh-HK, zh-MO and zh-Hant map to
+Traditional Chinese; zh-CN, zh-SG and zh-Hans to Simplified). Dates, decimal separators and time units follow each
+language.
 
 > Portuguese, French, Russian, Simplified Chinese and Japanese were machine-translated (AI) and may contain
-> mistakes; corrections are welcome.
+> mistakes; corrections are welcome. German, Italian, Korean, Polish, Turkish, Ukrainian, Dutch and Traditional
+> Chinese are machine translations reviewed by AI; corrections from native speakers are especially welcome.
 
 ### Request a language
 
@@ -302,7 +308,8 @@ issue to ask for a new language or to correct a text.
 1. Copy the `EN = {...}` block of `taskbar_battery_widget/i18n.py` and translate every value, keeping the
    keys and the `{placeholders}` (such as `{name}` or `{n}`) unchanged.
 2. Register it: add the language to `LANGUAGES`, assign your table to a name (for example `IT = {...}`) and add
-   it to `_TABLES`. If its dates or decimals differ from English, add it to `DATE_STYLE` / `DECIMAL_COMMA`.
+   it to `_TABLES` (the newer languages live in `i18n_<code>.py` modules, plus their entries in `i18n_alerts.py`,
+   `i18n_overlay.py`, `i18n_integrations.py` and `i18n_earbuds.py`). If its dates or decimals differ from English, add it to `DATE_STYLE` / `DECIMAL_COMMA`.
 3. Run `.venv\Scripts\python.exe -m pytest tests\test_i18n_languages.py` (checks that all keys and placeholders match).
 4. Open a pull request, or paste the translated block in an issue using the translation template.
 
@@ -323,7 +330,7 @@ on real hardware · 🧪 beta reader, **off by default**: runs only when *Settin
 > `"beta_readers": true` in `config.json`). They are: Logitech PRO X 2 / PRO X 3 / G522 LIGHTSPEED headsets; Corsair Void Wireless V2,
 > Virtuoso Max Wireless and HS80 Max Wireless; HyperX Cloud II Wireless
 > Kingston (0951:1718); SteelSeries Arctis 1, 7 and 9 families, Arctis Pro Wireless, Arctis Nova Pro Wireless and Rival 3 Wireless mouse (1038:1830);
-> DualShock 4 over Bluetooth (USB stays on by default); 8BitDo Pro 2, Pro 3, SN30 Pro and SF30 Pro over USB; Areson 2.4 GHz mice (25A7:FA07, 25A7:FA08); Razer BlackShark V3 X Xbox (dongle 1532:0A5B or USB cable 1532:0A54); earbuds that broadcast Google Fast Pair battery adverts (left / right / case; passive Bluetooth LE listening, nothing is ever sent); AirPods / Beats (beta, 10 % steps). The AirPods reading is matched by proximity (strongest nearby advert) and is NOT authenticated: another set very close by can be confused (then nothing is shown), and someone standing very close could fake the level, which would also reach alerts, history and the local API / `status.json`. When Windows already reports a level for the device, that level is kept and the advert only adds the left / right / case parts.
+> DualShock 4 over Bluetooth (USB stays on by default); 8BitDo Pro 2, Pro 3, SN30 Pro and SF30 Pro over USB; Areson 2.4 GHz mice (25A7:FA07, 25A7:FA08); Razer BlackShark V3 X Xbox (dongle 1532:0A5B or USB cable 1532:0A54); earbuds that broadcast Google Fast Pair battery adverts (left / right / case; passive Bluetooth LE listening, nothing is ever sent; earbuds whose advert address is unrelated to the paired one are matched by proximity, only when exactly one such headset is connected and its signal is strong (about -65 dBm, roughly the same room or desk), and only when the advert agrees with the level Windows reports (within 10 points; without a Windows level the signal must be stronger, about -60 dBm); this is not authenticated, so it could be mistaken or faked, and nothing is shown when unsure); AirPods / Beats (beta, 10 % steps). The AirPods reading is matched by proximity (strongest nearby advert) and is NOT authenticated: another set very close by can be confused (then nothing is shown), and someone standing very close could fake the level, which would also reach alerts, history and the local API / `status.json`. When Windows already reports a level for the device, that level is kept and the advert only adds the left / right / case parts.
 >
 > **Tell us which devices work and which don't.** Open a
 > [Device report](https://github.com/Gabrielfch/taskbar-battery-widget/issues/new?template=device_report.yml)

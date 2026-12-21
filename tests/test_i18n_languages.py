@@ -14,8 +14,8 @@ from taskbar_battery_widget.models import Device
 from taskbar_battery_widget.remaining import format_remaining, remaining_label
 from taskbar_battery_widget.tray import TrayController
 
-ALL = ["en", "es", "pt", "fr", "ru", "zh", "ja", "de", "it", "ko", "pl", "tr"]
-NEW = ["pt", "fr", "ru", "zh", "ja", "de", "it", "ko", "pl", "tr"]
+ALL = ["en", "es", "pt", "fr", "ru", "zh", "ja", "de", "it", "ko", "pl", "tr", "uk", "nl", "zh-tw"]
+NEW = ["pt", "fr", "ru", "zh", "ja", "de", "it", "ko", "pl", "tr", "uk", "nl", "zh-tw"]
 _PH = re.compile(r"\{(\w+)\}")
 
 
@@ -28,6 +28,8 @@ def test_languages_registered():
     assert i18n.LANGUAGES["pt"] == "Português" and i18n.LANGUAGES["zh"] == "简体中文"
     assert i18n.LANGUAGES["ja"] == "日本語" and i18n.LANGUAGES["ru"] == "Русский"
     assert i18n.LANGUAGES["fr"] == "Français"
+    assert i18n.LANGUAGES["uk"] == "Українська" and i18n.LANGUAGES["nl"] == "Nederlands"
+    assert i18n.LANGUAGES["zh-tw"] == "繁體中文"
     for code in ALL:
         assert code in i18n._TABLES
 
@@ -53,27 +55,33 @@ def test_every_text_formats_with_its_placeholders(lang):
     ("pt-BR", "pt"), ("pt_PT", "pt"), ("fr-CA", "fr"), ("ru-RU", "ru"), ("zh-CN", "zh"),
     ("zh-Hans", "zh"), ("zh-SG", "zh"), ("zh_CN", "zh"), ("ja-JP", "ja"), ("es-MX", "es"),
     ("en-GB", "en"), ("de-DE", "de"), ("it-IT", "it"), ("ko-KR", "ko"), ("pl-PL", "pl"),
-    ("tr-TR", "tr"), ("nl-NL", "en"), ("", "en"), (None, "en")])
+    ("tr-TR", "tr"), ("uk-UA", "uk"), ("nl-NL", "nl"), ("nl-BE", "nl"), ("zh-TW", "zh-tw"),
+    ("zh-HK", "zh-tw"), ("zh-MO", "zh-tw"), ("zh-Hant", "zh-tw"), ("zh-Hant-TW", "zh-tw"),
+    ("zh_TW", "zh-tw"), ("zh-tw", "zh-tw"), ("zh-Hans-CN", "zh"), ("zh-Hans-HK", "zh"),
+    ("sv-SE", "en"), ("", "en"), (None, "en")])
 def test_detection(code, expected):
     assert i18n.normalize_language(code) == expected
 
 
 @pytest.mark.parametrize("lang,expected", [
     ("en", "03/07"), ("es", "07/03"), ("pt", "07/03"), ("fr", "07/03"), ("ru", "07.03"),
-    ("zh", "03/07"), ("ja", "03/07")])
+    ("zh", "03/07"), ("ja", "03/07"),
+    ("uk", "07.03"), ("nl", "07-03"), ("zh-tw", "03/07")])
 def test_date_without_year(lang, expected):
     assert sw.format_day(dt.date(2026, 3, 7), lang) == expected
 
 
 @pytest.mark.parametrize("lang,expected", [
     ("en", "03/07/26"), ("es", "07/03/26"), ("pt", "07/03/26"), ("fr", "07/03/26"), ("ru", "07.03.26"),
-    ("zh", "26/03/07"), ("ja", "26/03/07")])
+    ("zh", "26/03/07"), ("ja", "26/03/07"),
+    ("uk", "07.03.26"), ("nl", "07-03-26"), ("zh-tw", "26/03/07")])
 def test_date_with_year(lang, expected):
     assert sw.format_day(dt.date(2026, 3, 7), lang, year=True) == expected
 
 
 @pytest.mark.parametrize("lang,expected", [
-    ("en", "2.1"), ("es", "2,1"), ("pt", "2,1"), ("fr", "2,1"), ("ru", "2,1"), ("zh", "2.1"), ("ja", "2.1")])
+    ("en", "2.1"), ("es", "2,1"), ("pt", "2,1"), ("fr", "2,1"), ("ru", "2,1"), ("zh", "2.1"), ("ja", "2.1"),
+    ("uk", "2,1"), ("nl", "2,1"), ("zh-tw", "2.1")])
 def test_decimal_separator(lang, expected):
     assert sw.format_cycles(2.1, 3, lang) == expected
     assert sw.format_rate(2.1, lang).startswith(expected)
@@ -98,7 +106,7 @@ def _dev(i):
                   battery=40 + i, connected=True)
 
 
-@pytest.mark.parametrize("lang", ["zh", "ja", "ru", "pt", "fr"])
+@pytest.mark.parametrize("lang", ["zh", "ja", "ru", "pt", "fr", "uk", "nl", "zh-tw"])
 def test_panel_and_personalization_page_render(qapp, tmp_path, lang):
     set_language(lang)
     t = TrayController(Config(tmp_path / "c.json"))
