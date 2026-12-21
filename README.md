@@ -323,7 +323,7 @@ on real hardware · 🧪 beta reader, **off by default**: runs only when *Settin
 > `"beta_readers": true` in `config.json`). They are: Logitech PRO X 2 / PRO X 3 / G522 LIGHTSPEED headsets; Corsair Void Wireless V2,
 > Virtuoso Max Wireless and HS80 Max Wireless; HyperX Cloud II Wireless
 > Kingston (0951:1718); SteelSeries Arctis 1, 7 and 9 families, Arctis Pro Wireless, Arctis Nova Pro Wireless and Rival 3 Wireless mouse (1038:1830);
-> DualShock 4 over Bluetooth (USB stays on by default); 8BitDo Pro 2, Pro 3, SN30 Pro and SF30 Pro over USB; Areson 2.4 GHz mice (25A7:FA07, 25A7:FA08); Razer BlackShark V3 X Xbox (dongle 1532:0A5B or USB cable 1532:0A54); earbuds that broadcast Google Fast Pair battery adverts (left / right / case; passive Bluetooth LE listening, nothing is ever sent).
+> DualShock 4 over Bluetooth (USB stays on by default); 8BitDo Pro 2, Pro 3, SN30 Pro and SF30 Pro over USB; Areson 2.4 GHz mice (25A7:FA07, 25A7:FA08); Razer BlackShark V3 X Xbox (dongle 1532:0A5B or USB cable 1532:0A54); earbuds that broadcast Google Fast Pair battery adverts (left / right / case; passive Bluetooth LE listening, nothing is ever sent); AirPods / Beats (beta, 10 % steps). The AirPods reading is matched by proximity (strongest nearby advert) and is NOT authenticated: another set very close by can be confused (then nothing is shown), and someone standing very close could fake the level, which would also reach alerts, history and the local API / `status.json`. When Windows already reports a level for the device, that level is kept and the advert only adds the left / right / case parts.
 >
 > **Tell us which devices work and which don't.** Open a
 > [Device report](https://github.com/Gabrielfch/taskbar-battery-widget/issues/new?template=device_report.yml)
@@ -344,6 +344,7 @@ Any paired device whose battery level Windows itself shows in *Settings → Blue
 | 8BitDo Ultimate 2C Wireless (Bluetooth) | ✅ |
 | Headphones, earbuds, mice, keyboards and pens that report battery to Windows | 🟢 |
 | Earbuds with Google Fast Pair battery adverts (e.g. Redmi Buds 6 Active): left / right / case | 🧪 |
+| AirPods / Beats (AirPods 1-4, Pro, Max, Powerbeats, Beats Studio/Fit/Solo...): left / right / case from passive Apple BLE adverts, in 10 % steps | 🧪 |
 | Devices that don't report battery to Windows (e.g. DualSense over BT → see Sony below) | ❌ via this path |
 
 ### Logitech (HID++ 2.0)

@@ -105,7 +105,7 @@ def test_listener_idempotent_and_safe():
     L.store.set_allowed({ADDR})
     L.start(); L.start()
     assert len(FakeWatcher.instances) == 1 and L.running
-    FakeWatcher.instances[0].cb(ADDR, GOOD)
+    FakeWatcher.instances[0].cb(ADDR, -50, GOOD)
     assert len(L.store) == 1
     L.stop(); L.stop()
     assert FakeWatcher.instances[0].stopped == 1 and not L.running and len(L.store) == 0
