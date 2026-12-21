@@ -139,3 +139,20 @@ def test_monitor_stopping_does_not_start(monkeypatch):
     m._stopping = True
     bt = [_dev()]
     assert m._earbuds(bt) is bt and calls == []
+
+
+def test_le_address_with_same_low32_maps_to_paired_classic():
+    """Redmi Buds advertise from an LE address that only shares the low 32 bits with the Classic one."""
+    st = AdvertStore(Clock())
+    st.set_allowed({"aa:bb:cc:00:9b:35"})
+    le = 0x1155CC009B35
+    assert st.record(le, GOOD)
+    assert st.get("aa:bb:cc:00:9b:35") is not None and st.get(le) is None
+    assert not st.record(0x1155CC009B36, GOOD)   # different low bits: ignored
+
+
+def test_low32_clash_is_not_guessed():
+    st = AdvertStore(Clock())
+    st.set_allowed({0xAABBCC009B35, 0x2233CC009B35})
+    assert not st.record(0x1155CC009B35, GOOD)
+    assert st.record(0xAABBCC009B35, GOOD)       # exact matches still work
