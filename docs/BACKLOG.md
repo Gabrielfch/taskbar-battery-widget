@@ -31,6 +31,7 @@ Ordered by delivery sequence (dependencies first, small wins early, largest/risk
 | 23 ✅ | More languages: DE, IT, KO, PL, TR (then UK, NL, zh-TW) | competitor review | M | — | 1.21.0 |
 | 24 ✅ | Distribution through winget and Scoop: `tools/release/package_manifests.py` writes both after each release; winget-pkgs PR is a manual, approved step | competitor review | S | — | 1.21.0 |
 | 25 ✅ beta | Earbuds left / right / case from Google Fast Pair BLE adverts (verified with Redmi Buds 6 Active) | competitor review | L | — | 1.21.0 |
+| 26 ✅ | Language pass: quality review of DE, IT, KO, PL, TR (terminology, register, Windows UI terms, shorter labels) and three new languages, UK, NL and Traditional Chinese (`zh-tw`, detection of zh-TW / zh-HK / zh-MO / zh-Hant); 15 languages in total; clipping check of the Settings rows at the 300 px minimum width — native-speaker review welcome | competitor review | M | 23 | 1.21.0 |
 
 ---
 

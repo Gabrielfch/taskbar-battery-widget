@@ -226,10 +226,11 @@ def test_widget_ignores_bogus_scale(qapp):
 
 # ------------------------------------------------------------------ language
 def test_language_registry_and_fallback():
-    assert set(i18n.LANGUAGES) == {"es", "en", "pt", "fr", "ru", "zh", "ja", "de", "it", "ko", "pl", "tr"}
+    assert set(i18n.LANGUAGES) == {"es", "en", "pt", "fr", "ru", "zh", "ja", "de", "it", "ko", "pl", "tr",
+                                  "uk", "nl", "zh-tw"}
     assert i18n.LANGUAGES["es"] == "Español"
     assert LANGUAGES == ("auto",) + tuple(i18n.LANGUAGES)
-    assert i18n.normalize_language("es-MX") == "es" and i18n.normalize_language("nl-NL") == "en"
+    assert i18n.normalize_language("es-MX") == "es" and i18n.normalize_language("sv-SE") == "en"
     assert i18n.normalize_language(None) == "en"
     assert i18n.tr_in("zz", "quit") == "Quit"
     assert i18n.tr_in("es", "quit") == "Salir"
