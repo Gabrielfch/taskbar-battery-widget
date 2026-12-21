@@ -473,3 +473,13 @@ def test_no_unlink_when_both_off_and_already_removed(tmp_path, monkeypatch):
     cfg.d["status_json_enabled"] = False
     c.sync()
     assert not path.exists()                            # written again, so it is removed again
+
+
+def test_earbuds_parts_are_exported():
+    from taskbar_battery_widget.fastpair import Parts
+    d = dev(name="Buds", kind="headset", parts=Parts((100, False), (90, True), (None, False)))
+    row = ig.build_status([d, dev(did="bt:x", name="Mouse")], Cfg())["devices"]
+    assert row[0]["parts"] == {"left": {"battery": 100, "charging": False},
+                               "right": {"battery": 90, "charging": True},
+                               "case": {"battery": None, "charging": False}}
+    assert "parts" not in row[1]
