@@ -129,6 +129,21 @@ def _time_left_min(dev, rates) -> int | None:
     return None if hours is None else max(1, int(round(hours * 60)))
 
 
+def _public_parts(parts):
+    """Earbuds: {"left"|"right"|"case": {"battery": int|None, "charging": bool}}, or None."""
+    if parts is None:
+        return None
+    try:
+        out = {}
+        for name in ("left", "right", "case"):
+            level, charging = getattr(parts, name)
+            ok = isinstance(level, int) and not isinstance(level, bool) and 0 <= level <= 100
+            out[name] = {"battery": level if ok else None, "charging": bool(charging)}
+        return out
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def build_status(devices, cfg, rates=None, now: datetime | None = None, salt: bytes | None = None) -> dict:
     """The JSON document: the devices the taskbar shows (hidden ones and, unless the user asked
     for them, disconnected ones are left out), in the user's order, with aliases applied."""
@@ -150,7 +165,7 @@ def build_status(devices, cfg, rates=None, now: datetime | None = None, salt: by
         key = visibility_key(d.id)
         if key in hidden or (not d.connected and not show_disc):
             continue
-        out.append({
+        entry = {
             "id": public_id(key, salt),
             "name": _public_name(d.name),
             "kind": str(d.kind),
@@ -159,7 +174,11 @@ def build_status(devices, cfg, rates=None, now: datetime | None = None, salt: by
             "connected": bool(d.connected),
             "link": str(d.link),
             "time_left_min": _time_left_min(d, rates),
-        })
+        }
+        parts = _public_parts(getattr(d, "parts", None))
+        if parts is not None:
+            entry["parts"] = parts
+        out.append(entry)
     stamp = (now or datetime.now().astimezone()).isoformat(timespec="seconds")
     return {"schema": SCHEMA, "app_version": __version__, "pid": os.getpid(), "updated": stamp, "devices": out}
 

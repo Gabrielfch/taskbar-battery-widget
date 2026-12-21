@@ -186,7 +186,9 @@ when a value changes and at least every 5 minutes (`updated`; it also carries th
 }
 ```
 `link` is `bluetooth`, `2.4ghz` or `usb`. `time_left_min` is the estimate shown in the panel (only for devices with
-a detailed log) or `null`. `battery` is `null` when the device reports no level.
+a detailed log) or `null`. Earbuds read by the beta Fast Pair reader also have
+`"parts": {"left": {"battery": 100, "charging": false}, "right": {...}, "case": {...}}` (a `battery` of `null` means
+unknown). `battery` is `null` when the device reports no level.
 
 **Command line**: `TaskbarBatteryWidget.exe --json` prints that file and exits with code 0. If the option is off or
 the file does not exist or is older than 15 minutes (the app is not running) it prints `{"schema":1,"devices":[]}` and exits with code 2. It never scans and never starts

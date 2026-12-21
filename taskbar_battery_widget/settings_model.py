@@ -87,18 +87,6 @@ class Separator(Node):
 
 
 @dataclass(eq=False, kw_only=True)
-class FormatHeader(Header):
-    """A Header whose text takes keyword arguments (e.g. the port in the busy-port hint)."""
-    args: Callable[[], dict] = dict
-
-    def label(self) -> str:
-        try:
-            return tr(self.label_key, **self.args())
-        except Exception:  # noqa: BLE001
-            return tr(self.label_key)
-
-
-@dataclass(eq=False, kw_only=True)
 class Notice(Node):
     """A warning paragraph: word-wrapped (never elided), warning colour, not focusable, not searchable."""
     label_key: str
