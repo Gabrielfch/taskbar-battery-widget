@@ -3,7 +3,6 @@ import os
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
-import time
 
 import pytest
 from PySide6.QtWidgets import QApplication

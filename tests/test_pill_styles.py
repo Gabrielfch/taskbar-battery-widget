@@ -1,7 +1,7 @@
 """Pill styles (classic / soft / transparent / compact): config, Settings choice, geometry, state cues, contrast."""
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QImage
+from PySide6.QtGui import QImage
 
 from taskbar_battery_widget import animation, colors, widget as w
 from taskbar_battery_widget.config import DEFAULTS, PILL_STYLES, Config

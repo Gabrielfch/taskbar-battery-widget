@@ -351,7 +351,6 @@ class DeviceMonitor(QObject):
     # ---- watchers (best effort; polling is the fallback) --------------------------------
     async def _setup_watchers(self):
         loop = self._loop
-        done: set[int] = set()
 
         def trigger(*_args):
             try:

@@ -2,9 +2,7 @@
 import asyncio
 import json
 import os
-import stat
 import time
-from datetime import datetime
 from types import SimpleNamespace
 
 import pytest

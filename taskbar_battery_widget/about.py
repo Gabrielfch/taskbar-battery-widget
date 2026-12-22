@@ -5,7 +5,6 @@ import functools
 import html
 import logging
 import platform
-import shutil
 import sys
 import threading
 from pathlib import Path

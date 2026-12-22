@@ -1,8 +1,7 @@
 import json
 
 import pytest
-from PySide6.QtCore import QRectF
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QDialog
 
 from taskbar_battery_widget import custom_icons as ci

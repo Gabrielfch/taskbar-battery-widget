@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QPoint
-from PySide6.QtGui import QGuiApplication
 
 from taskbar_battery_widget import i18n, stats_window as sw
 from taskbar_battery_widget.config import Config
