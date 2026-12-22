@@ -177,7 +177,7 @@ when a value changes and at least every 5 minutes (`updated`; it also carries th
 ```json
 {
   "schema": 1,
-  "app_version": "1.21.0",
+  "app_version": "1.21.1",
   "pid": 12345,
   "updated": "2026-01-31T18:20:05+01:00",
   "devices": [
