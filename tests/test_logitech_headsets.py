@@ -5,7 +5,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from taskbar_battery_widget import hidpp
 from taskbar_battery_widget import logitech_headsets as lh
 from tests._fake_clock import install as _install_clock
 
@@ -248,7 +247,6 @@ class CenturionSim:
         self.reject, self.silent = reject, silent_after_ack
 
     def frame(self, payload):
-        n = len(self.prefix)
         return (self.prefix + bytes([len(payload) + 1, 0]) + bytes(payload)).ljust(64, b"\0")
 
     def __call__(self, pkt):

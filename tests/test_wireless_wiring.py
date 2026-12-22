@@ -4,8 +4,7 @@ import time
 
 import pytest
 
-from taskbar_battery_widget import (audeze, corsair, eightbitdo, hid_win, hidpp, hyperx, jabra,
-                                    logitech_headsets, misc_headsets, sony, steelseries, wireless, xinput)
+from taskbar_battery_widget import (corsair, eightbitdo, hid_win, hidpp, hyperx, logitech_headsets, misc_headsets, sony, steelseries, wireless, xinput)
 from tests._wireless_helpers import EXTRA_ONLY, dev, info, names, real_scan, rig  # noqa: F401  (rig is a fixture)
 
 

@@ -146,7 +146,7 @@ def test_back_keys(panel, k, mod):
 
 
 def test_escape_on_devices_closes_panel_but_not_in_settings(panel):
-    v = open_settings(panel)
+    open_settings(panel)
     key(panel._toolbar["about"], Qt.Key.Key_Escape)      # focus on the toolbar while in Settings
     assert not panel.in_settings and panel.isVisible()
     key(panel._toolbar["about"], Qt.Key.Key_Escape)

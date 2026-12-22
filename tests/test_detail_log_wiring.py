@@ -128,7 +128,7 @@ def test_settings_logs_entries_bound_to_config(qapp, tmp_path):
 
 
 def test_overflow_pill_click_requests_panel(qapp):
-    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtCore import Qt
     from PySide6.QtGui import QMouseEvent
     from PySide6.QtCore import QEvent, QPointF
 

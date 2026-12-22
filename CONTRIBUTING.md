@@ -6,6 +6,8 @@ python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python -m pytest -q
 ```
+CI also runs `python -m ruff check .` (unused or undefined names; no style rules).
+
 (`pip install -r requirements-dev.txt` and `python -m pytest -q` work the same in any activated venv.)
 
 ## New device readers

@@ -6,7 +6,6 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QToolButton
 
 from taskbar_battery_widget import device_panel as dp
-from taskbar_battery_widget import tray as tray_mod
 from taskbar_battery_widget.config import Config
 from taskbar_battery_widget.i18n import set_language
 from taskbar_battery_widget.icons import (about_icon, gear_icon, power_icon, refresh_icon,

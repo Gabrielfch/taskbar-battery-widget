@@ -253,7 +253,7 @@ def test_place_popup_edges_and_clamp():
     assert place_popup((1900, 1040, 60, 28), (200, 70), screen, "bottom")[0] == 1720
     assert place_popup((0, 0, 20, 20), (200, 70), screen, "bottom")[1] == 0
     # secondary monitor with negative origin
-    sx, sy = place_popup((-1900, 1040, 60, 28), (200, 70), (-1920, 0, 1920, 1080), "bottom")[0], 0
+    sx = place_popup((-1900, 1040, 60, 28), (200, 70), (-1920, 0, 1920, 1080), "bottom")[0]
     assert sx >= -1920
 
 

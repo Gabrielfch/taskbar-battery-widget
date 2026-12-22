@@ -2,7 +2,7 @@
 import re
 
 import pytest
-from PySide6.QtCore import QCoreApplication, Qt
+from PySide6.QtCore import Qt
 
 from taskbar_battery_widget import hotkey as hk
 from taskbar_battery_widget import i18n, i18n_overlay, overlay

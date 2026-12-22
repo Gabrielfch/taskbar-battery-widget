@@ -1,0 +1,11 @@
+# Only checks that point at real mistakes (undefined / unused / redefined names, syntax); no style rules.
+line-length = 120
+target-version = "py314"
+
+[lint]
+select = ["F", "E9", "PLE"]
+
+[lint.per-file-ignores]
+# pytest fixtures imported from another test module: the parameter "redefines" the import
+"tests/test_source_gating.py" = ["F811"]
+"tests/test_wireless_wiring.py" = ["F811"]
