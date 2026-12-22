@@ -91,7 +91,8 @@ def test_pixmap_for_ok_square_and_missing(tmp_path):
     assert ci.pixmap_for("../evil.png", 16, 1.0) is None
 
 
-def test_failure_cache_and_mtime_invalidation():
+def test_failure_cache_and_mtime_invalidation(monkeypatch):
+    monkeypatch.setattr(ci, "STAT_TTL_S", 0.0)          # look at the disk on every call
     d = ci.icons_dir()
     d.mkdir(parents=True)
     name = "0123456789abcdef.png"

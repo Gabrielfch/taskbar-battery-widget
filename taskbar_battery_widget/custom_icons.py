@@ -46,6 +46,7 @@ MIN_FRAME_MS = 66           # <= 15 fps
 MAX_FRAME_MS = 2000
 MAX_ANIM_TOTAL_MS = 10_000  # total duration of the source (after clamping each delay)
 MAX_ANIM_PIXELS = 60_000_000  # source width * height * frames: bounds the decoding work
+STAT_TTL_S = 5.0            # an icon file is checked for changes at most this often
 ANIM_READ_TIMEOUT = 6.0     # seconds spent decoding before the import is abandoned
 MAX_ANIM_JSON = 2048
 _ANIM_FORMATS = {"gif", "webp"}
@@ -570,14 +571,35 @@ _anims: OrderedDict = OrderedDict()
 _anim_px: OrderedDict = OrderedDict()
 
 
+# filename -> (monotonic time of the check, stamp); only files that exist
+_stamps: dict = {}
+
+
 def _stamp(filename: str):
-    """Change marker of an icon file: its mtime, or (png, sidecar) mtimes for an animation."""
+    """Change marker of an icon file: its mtime, or (png, sidecar) mtimes for an animation.
+
+    An animated pill asks several times per frame, so the answer is reused for STAT_TTL_S; a missing file is
+    never remembered (it is picked up as soon as it appears)."""
+    now = time.monotonic()
+    hit = _stamps.get(filename)
+    if hit is not None and now - hit[0] < STAT_TTL_S:
+        return hit[1]
     d = icons_dir()
-    mt = _mtime(d / filename)
-    if mt is None or not is_animated(filename):
-        return mt
-    side = _mtime(d / sidecar_name(filename))
-    return None if side is None else (mt, side)
+    stamp = _mtime(d / filename)
+    if stamp is not None and is_animated(filename):
+        side = _mtime(d / sidecar_name(filename))
+        stamp = None if side is None else (stamp, side)
+    if stamp is None:
+        _stamps.pop(filename, None)
+    else:
+        _stamps[filename] = (now, stamp)
+    return stamp
+
+
+def _mark_failed(filename: str) -> None:
+    """Remember the failure against what is on disk now, not against a reused stamp."""
+    _stamps.pop(filename, None)
+    _failed[filename] = _stamp(filename)
 
 
 def _anim_for(filename: str) -> _Anim | None:
@@ -592,7 +614,7 @@ def _anim_for(filename: str) -> _Anim | None:
         return None
     anim = _read_anim(filename)
     if anim is None:
-        _failed[filename] = stamp
+        _mark_failed(filename)
         _anims.pop(filename, None)
         return None
     _failed.pop(filename, None)
@@ -726,6 +748,7 @@ def clear_cache() -> None:
     _cache.clear()
     _failed.clear()
     _usable.clear()
+    _stamps.clear()
     _anims.clear()
     _anim_px.clear()
 
@@ -739,20 +762,20 @@ def usable(filename: str) -> bool:
             return False
         if is_animated(filename):
             return _anim_for(filename) is not None
-        path = icons_dir() / filename
-        mt = _mtime(path)
+        mt = _stamp(filename)
         if mt is None:
             return False
         if _failed.get(filename) == mt:
             return False
         if _usable.get(filename) == mt:
             return True
+        path = icons_dir() / filename
         try:
             if path.stat().st_size > MAX_BYTES:
                 raise IconImportError(ERR_TOO_BIG)
             _decode(path.read_bytes(), ERR_UNREADABLE)
         except (IconImportError, OSError):
-            _failed[filename] = mt
+            _mark_failed(filename)
             return False
         _usable[filename] = mt
         return True
@@ -772,8 +795,7 @@ def pixmap_for(filename: str, size_px: int, dpr: float) -> QPixmap | None:
             return None
         if is_animated(filename):       # a still request for an animation: its first frame
             return _anim_frame(filename, None, size_px, dpr)
-        path = icons_dir() / filename
-        mt = _mtime(path)
+        mt = _stamp(filename)
         if mt is None:
             _failed[filename] = None
             return None
@@ -785,10 +807,11 @@ def pixmap_for(filename: str, size_px: int, dpr: float) -> QPixmap | None:
             _cache.move_to_end(key)
             return hit
         _failed.pop(filename, None)
+        path = icons_dir() / filename
         try:
             img = _decode(path.read_bytes() if path.stat().st_size <= MAX_BYTES else b"", ERR_UNREADABLE)
         except (IconImportError, OSError):
-            _failed[filename] = mt
+            _mark_failed(filename)
             return None
         px = max(1, int(round(size_px * dpr)))
         scaled = img.scaled(px, px, Qt.AspectRatioMode.KeepAspectRatio,
