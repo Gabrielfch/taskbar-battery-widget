@@ -52,7 +52,8 @@ EXIT_OK, EXIT_NO_DATA = 0, 2
 REQUEST_TIMEOUT_S = 5
 REQUEST_DEADLINE_S = 10
 MAX_CONNECTIONS = 8
-REFRESH_S = 300                    # rewrite status.json at least this often (liveness of `updated`)
+TICK_MS = 60_000                   # how often the refresh below is considered
+REFRESH_S = 240                    # rewrite status.json after this long; with TICK_MS it stays under 5 min
 STALE_AFTER_S = 15 * 60            # --json: older than this = the app is not running
 CLI_MAX_BYTES = 1024 * 1024
 TMP_MAX_AGE_S = 3600
@@ -394,6 +395,7 @@ class Integrations:
         self._last_write = 0.0
         self._removed = False              # the file is known to be gone: don't unlink on every update
         self._tmp_cleaned = False
+        self._timer = None
         self._api_port: int | None = None
         self.api_busy = False              # the configured port could not be bound (shown as a hint)
 
@@ -418,6 +420,17 @@ class Integrations:
             self._sync()
         except Exception:  # noqa: BLE001
             log.exception("integrations sync failed")
+
+    def start(self) -> None:
+        """First sync, then a periodic one: devices whose level does not move trigger no update(), and without
+        it `updated` would grow old and ``--json`` would report a running app as closed."""
+        from PySide6.QtCore import QTimer      # only the running app needs a timer
+        if self._timer is None:
+            self._timer = QTimer()
+            self._timer.setInterval(TICK_MS)
+            self._timer.timeout.connect(self.sync)
+        self._timer.start()
+        self.sync()
 
     def _sync(self) -> None:
         want_file, want_api = self._flag("status_json_enabled"), self._flag("local_api_enabled")
@@ -483,6 +496,8 @@ class Integrations:
 
     def stop(self) -> None:
         """App quit: the server stops and status.json goes away (a stale file would claim the app is running)."""
+        if self._timer is not None:
+            self._timer.stop()
         self._stop_api()
         self._remove_file()
 

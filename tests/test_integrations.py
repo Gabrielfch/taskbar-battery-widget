@@ -358,8 +358,12 @@ def test_connection_cap_and_deadline(api, monkeypatch):
         import time
         time.sleep(0.3)
         extra = socket.create_connection(("127.0.0.1", api.port), timeout=3)
-        extra.sendall(b"GET /api/v1/health HTTP/1.0\r\n\r\n")
-        assert extra.recv(100) == b""                     # closed without an answer
+        try:
+            extra.sendall(b"GET /api/v1/health HTTP/1.0\r\n\r\n")
+            answer = extra.recv(100)
+        except ConnectionError:                           # closed before the request was read: a reset
+            answer = b""
+        assert answer == b""                              # closed without an answer
         extra.close()
     finally:
         for c in held:
@@ -483,3 +487,34 @@ def test_earbuds_parts_are_exported():
                                "right": {"battery": 90, "charging": True},
                                "case": {"battery": None, "charging": False}}
     assert "parts" not in row[1]
+
+
+def test_steady_devices_keep_the_file_fresh(tmp_path, monkeypatch):
+    """No level moves, so nobody calls update(): the periodic sync alone must keep --json from going stale."""
+    _cfg, c, path = make(tmp_path)
+    clock = [1000.0]
+    monkeypatch.setattr(ig.time, "monotonic", lambda: clock[0])
+    c.update([dev()])
+    writes = []
+    real = ig.write_atomic
+    monkeypatch.setattr(ig, "write_atomic", lambda *a: (writes.append(clock[0]), real(*a)))
+    for _ in range(30):                                 # 30 minutes of ticks
+        clock[0] += ig.TICK_MS / 1000
+        c.sync()
+    gaps = [b - a for a, b in zip([1000.0, *writes], writes)]
+    assert len(writes) == 7 and max(gaps) <= 300 < ig.STALE_AFTER_S
+    assert json.loads(path.read_text(encoding="utf-8"))["devices"][0]["battery"] == 80
+
+
+def test_start_runs_the_periodic_sync_and_stop_ends_it(tmp_path, qapp, monkeypatch):
+    _cfg, c, path = make(tmp_path)
+    calls = []
+    real = c._sync
+    monkeypatch.setattr(c, "_sync", lambda: (calls.append(1), real()))
+    c.start()
+    assert calls == [1] and path.exists()
+    assert c._timer.isActive() and c._timer.interval() == ig.TICK_MS and not c._timer.isSingleShot()
+    c._timer.timeout.emit()
+    assert len(calls) == 2
+    c.stop()
+    assert not c._timer.isActive() and not path.exists()    # no later tick can bring the file back

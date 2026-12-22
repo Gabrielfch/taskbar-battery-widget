@@ -521,7 +521,7 @@ def main() -> int:
     widget.start()
     theme_timer.start()
     detail_driver.start()
-    integrations.sync()
+    integrations.start()
     estimator.start()
     monitor.start()
     auto_updates.start()
