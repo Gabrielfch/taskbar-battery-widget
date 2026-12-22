@@ -7,10 +7,10 @@ following third-party components.
 | Component | Version | License |
 | --- | --- | --- |
 | Python (CPython runtime) | 3.14.5 | PSF License Version 2 |
-| PySide6 / PySide6_Essentials (Qt for Python) | 6.12.0 | LGPL-3.0 |
-| Shiboken6 | 6.12.0 | LGPL-3.0 |
-| Qt 6 libraries (bundled with PySide6) | 6.12.0 | LGPL-3.0 |
-| winrt-runtime and winrt-Windows.* projections (python-winrt) | 4.1.0 / 10.0.28000.2957 | MIT |
+| PySide6 / PySide6_Essentials (Qt for Python) | 6.12.1 | LGPL-3.0 |
+| Shiboken6 | 6.12.1 | LGPL-3.0 |
+| Qt 6 libraries (bundled with PySide6) | 6.12.1 | LGPL-3.0 |
+| winrt-runtime and winrt-Windows.* projections (python-winrt) | 4.2.1 / 10.0.28000.3231 | MIT |
 | PyInstaller bootloader | 6.22.3 | GPL-2.0 with bootloader exception |
 | Microsoft Visual C++ runtime DLLs | as shipped with Python / Qt | Microsoft redistributable terms |
 
