@@ -348,6 +348,7 @@ Any paired device whose battery level Windows itself shows in *Settings → Blue
 | --- | --- |
 | Xbox Wireless Controller (Bluetooth) | ✅ |
 | Razer BlackShark V2 HyperSpeed (Bluetooth mode) | ✅ |
+| beyerdynamic MMX 130 (Bluetooth mode; no battery over its 2.4 GHz dongle) | ✅ |
 | 8BitDo Ultimate 2C Wireless (Bluetooth) | ✅ |
 | Headphones, earbuds, mice, keyboards and pens that report battery to Windows | 🟢 |
 | Earbuds with Google Fast Pair battery adverts (e.g. Redmi Buds 6 Active): left / right / case | 🧪 |
