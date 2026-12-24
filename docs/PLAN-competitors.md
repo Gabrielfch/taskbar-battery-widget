@@ -108,6 +108,6 @@ the app's purpose; MQTT (needs a network dependency; Home Assistant can poll the
   **beta reader** with a split pill (L · R · case) in the panel and hover card.
 
 ## Cross-cutting
-- Each item: feature branch, tests with the fake clock, `reviewer` + `codex-reviewer`; `ui-reviewer` for
-  18/19/21; `security` for 22. All new strings in the 7 (or more) languages.
-- Release notes per wave; the easter egg is never mentioned.
+- Each item: feature branch, tests with the fake clock, code review; UI review for
+  18/19/21; security review for 22. All new strings in the 7 (or more) languages.
+- Release notes per wave.
