@@ -16,6 +16,7 @@ from . import colors, i18n_overlay  # noqa: F401 - i18n_overlay registers the "o
 from . import hotkey as hk
 from . import alerts, icons, win_window
 from .config import OVERLAY_CORNERS, OVERLAY_HOTKEYS, OVERLAY_SECONDS, UI_SCALES
+from .device_order import apply_order, order_keys
 from .i18n import tr
 from .visibility import visible_devices
 
@@ -49,7 +50,7 @@ def build_rows(devices, cfg) -> list[OverlayRow]:
     by_level = _cfg(cfg, "color_mode") != "mono"
     show_off = bool(_cfg(cfg, "show_disconnected"))
     rows = []
-    for d in visible_devices(devices, cfg):
+    for d in apply_order(visible_devices(devices, cfg), order_keys(cfg)):    # same order as pills and panel
         if not d.connected and not show_off:
             continue
         threshold = alerts.threshold_for(cfg, d)
