@@ -8,6 +8,13 @@ from taskbar_battery_widget import (corsair, eightbitdo, hid_win, hidpp, hyperx,
 from tests._wireless_helpers import EXTRA_ONLY, dev, info, names, real_scan, rig  # noqa: F401  (rig is a fixture)
 
 
+@pytest.fixture(autouse=True)
+def _sources_on(monkeypatch):
+    """A monitor test run earlier may leave a source off (the flags are module globals)."""
+    monkeypatch.setattr(wireless, "_hid_enabled", True)
+    monkeypatch.setattr(wireless, "_bluetooth", True)
+
+
 def test_unrelated_hid_runs_no_vendor_reader(rig):
     state, calls = rig
     state["infos"] = [info(0x9999)]
