@@ -263,7 +263,6 @@ def test_language_choice_in_panel_changes_texts_live(qapp, tray, monkeypatch):
     assert tray._cfg.get("language") == "es" and i18n.get_language() == "es"
     assert v.title_text() == "Personalización" and v.row("language").accessibleName().startswith("Idioma")
     assert p._toolbar["quit"].toolTip() == "Salir" and p.accessibleName() == "Dispositivos"
-    assert [a.text() for a in tray.menu.actions() if a.text()][0] == "Actualizar"
     assert v.row("language:es").isChecked() and p.in_settings
     # own names stay in their own language
     assert v.row("language:en").value_text() == "" and v.row("language:en")._label == "English"

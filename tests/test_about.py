@@ -3,7 +3,6 @@ import pytest
 from taskbar_battery_widget import __version__, about, i18n, updater
 from taskbar_battery_widget.config import Config
 from taskbar_battery_widget.i18n import set_language, tr
-from taskbar_battery_widget.tray import TrayController
 
 REL = updater.Release("9.9.9", "v9.9.9", "https://github.com/Gabrielfch/taskbar-battery-widget/releases/tag/v9.9.9",
                       {})
@@ -233,14 +232,6 @@ def test_check_failure_message(qapp, tmp_path):
     d = _dlg(qapp, tmp_path)
     d._on_check_failed("upd_err_network")
     assert d.status_label.text() == tr("upd_err_network") and d.check_button.isEnabled()
-
-
-def test_tray_menu_has_about_before_quit(qapp, tmp_path):
-    for lang, text in (("en", "About Taskbar Battery Widget…"), ("es", "Acerca de Taskbar Battery Widget…")):
-        set_language(lang)
-        t = TrayController(Config(tmp_path / "c.json"))
-        texts = [a.text() for a in t.menu.actions() if not a.isSeparator()]
-        assert texts[-2] == text and texts[-1] == tr("quit")
 
 
 def test_auto_checker_notifies_once(qapp, tmp_path):

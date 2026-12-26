@@ -8,7 +8,7 @@ import time
 
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtGui import QCursor, QGuiApplication
-from PySide6.QtWidgets import QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import QSystemTrayIcon
 
 from . import aliases
 from . import alerts
@@ -103,7 +103,6 @@ class TrayController(QObject):
         self._integrations = None           # integrations.Integrations (set by app.py)
         self._dark = True
         self._tray = QSystemTrayIcon(self)
-        self._menu = QMenu()
         self._panel = None
         self._about = None
         self._release = None            # newer release found by the automatic check, if any
@@ -116,7 +115,6 @@ class TrayController(QObject):
         self._has_taskbar_fn = None
         self._overlay_in_use_fn = lambda: False    # set by the app: the hotkey is taken by another app
         self._settings = self._build_settings()
-        self._build_menu()
         self._tray.activated.connect(self._on_activated)
         self._click_action = None       # what a click on the balloon being shown does (None: nothing)
         self._tray.messageClicked.connect(self._on_message_clicked)
@@ -133,10 +131,6 @@ class TrayController(QObject):
         self._update_icon()
         self._refresh_panel()
         self.ui_settings_changed.emit()
-
-    @property
-    def menu(self) -> QMenu:
-        return self._menu
 
     def show(self) -> None:
         self._tray.show()
@@ -206,14 +200,6 @@ class TrayController(QObject):
             set_integration_option=self._set_integration_option, copy_api_url=self.copy_api_url,
             open_status_folder=self.open_status_folder,
             api_busy=lambda: bool(getattr(self._integrations, "api_busy", False))))
-
-    def _build_menu(self) -> None:
-        m = self._menu
-        m.addAction(tr("refresh")).triggered.connect(self.refresh_requested.emit)
-        m.addSeparator()
-        self._act_about = m.addAction(tr("menu_about"))
-        self._act_about.triggered.connect(self.show_about)
-        m.addAction(tr("quit")).triggered.connect(self.quit_requested.emit)
 
     # ---- logs
     def open_path(self, path) -> None:
@@ -291,12 +277,10 @@ class TrayController(QObject):
         self._metrics_changed()
 
     def _set_language(self, lang: str) -> None:
-        """Change the UI language live. Panel, Settings pages, pill tooltips, tray tooltip and menu are
-        redone now; an already open About / statistics window keeps its language until it is reopened."""
+        """Change the UI language live. Panel, Settings pages, pill tooltips and tray tooltip are redone
+        now; an already open About / statistics window keeps its language until it is reopened."""
         self._cfg.set("language", lang)
         i18n.apply_language_setting(lang)
-        self._menu.clear()
-        self._build_menu()
         if self._about is not None and not self._about.isVisible():
             self._about.deleteLater()
             self._about = None
@@ -405,7 +389,6 @@ class TrayController(QObject):
             icons_ = dict(cfg.get("custom_icons_device"))
             if icons_.pop(key, None) is not None:
                 cfg.set("custom_icons_device", icons_)
-        visibility.add_forgotten(cfg, key)      # a paired Bluetooth device is listed again by the next scan
             order = cfg.get("device_order")
             if key in order:
                 cfg.set("device_order", device_order.forget(order, key))
@@ -422,6 +405,7 @@ class TrayController(QObject):
             log.exception("could not clean the settings of a forgotten device")
         custom_icons.cleanup_unused(set(cfg.get("custom_icons_kind").values())
                                     | set(cfg.get("custom_icons_device").values()))
+        visibility.add_forgotten(cfg, key)      # a paired Bluetooth device is listed again by the next scan
         self.device_forgotten.emit(key, bool(delete_log))       # history first: the refresh below must not re-add it
         self._appearance_changed()
 
@@ -476,9 +460,6 @@ class TrayController(QObject):
         self.ui_settings_changed.emit()     # redraw only, no device rescan
 
     # ---- device panel
-    def hidden_ids(self) -> list[str]:
-        return sorted(visibility.hidden_keys(self._cfg))
-
     def _detail_keys(self) -> list[str]:
         v = self._cfg.get("detail_log_devices")
         return [x for x in v if isinstance(x, str)] if isinstance(v, list) else []

@@ -237,17 +237,12 @@ def test_rebuild_resets_and_rearms_hover(qapp):
 
 
 # ---------------------------------------------------------------- tray
-def _texts(menu):
-    return [a.text() for a in menu.actions() if not a.isSeparator()]
-
-
-def test_tray_menu_structure(qapp, tmp_path):
+def test_tray_settings_structure(qapp, tmp_path):
     set_language("es")
     cfg = Config(tmp_path / "c.json")
     tray = TrayController(cfg)
     tray.set_devices([Device("a", "Raton", "mouse", 97, True, charging=True)])
-    # the Settings tree lives in the device panel now: the tray menu only keeps the plain entries
-    assert _texts(tray.menu) == ["Actualizar", "Acerca de Taskbar Battery Widget…", "Salir"]
+    # the Settings tree lives in the device panel
     root = tray._settings.root
     assert root.title() == "Configuración"
     kids = [c.title() if hasattr(c, "title") else c.label() for c in root.children]

@@ -142,14 +142,6 @@ def test_widget_filters_hidden(qapp):
     assert wd.pill_texts() == ["80%", "50%"]
 
 
-def test_tray_has_no_show_submenu(qapp, tmp_path):
-    set_language("en")
-    tray = TrayController(Config(tmp_path / "c.json"))
-    assert not hasattr(tray, "_visible_menu")
-    assert all(a.text() != "Show" for a in tray.menu.actions())
-    assert tray.menu.actions()[0].text() == "Refresh"
-
-
 def test_tray_panel_eye_persists_and_show_all(qapp, tmp_path):
     cfg = Config(tmp_path / "c.json")
     tray = TrayController(cfg)
