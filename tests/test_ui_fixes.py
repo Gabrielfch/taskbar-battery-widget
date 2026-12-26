@@ -256,7 +256,7 @@ def test_tray_menu_structure(qapp, tmp_path):
     pages = {c.id: c for c in root.children if hasattr(c, "title")}
     assert [c.label() for c in pages["sources"].children] == ["2,4 GHz y USB", "Bluetooth", "Activar dongles Razer sin Synapse", "Lectores beta (dispositivos experimentales)"]
     alerts = pages["alerts"].children
-    assert alerts[0].label().startswith("Avisar") and hasattr(alerts[2], "options")
+    assert alerts[0].label() == "Notificaciones" and hasattr(alerts[2], "options")
     assert [c.label() for c in pages["logs"].children] == [
         "Abrir registro de dispositivos", "Abrir carpeta de registros",
         "Registro detallado (cada minuto)", "Abrir carpeta de registros detallados"]
