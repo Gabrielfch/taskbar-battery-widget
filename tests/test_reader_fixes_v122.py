@@ -1,0 +1,87 @@
+"""Regression tests for the reader fixes of 1.22 (fake handles only, no real devices)."""
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from taskbar_battery_widget import hid_win, hidpp, hyperx, razer, wireless
+from taskbar_battery_widget.models import Device
+from tests._fake_clock import install as install_clock
+from tests._wireless_helpers import real_scan, rig  # noqa: F401  (rig is a fixture)
+
+
+def _hid(vid, pid, path, in_len=64, page=1, usage=5, product="", feat_len=64, out_len=0):
+    return SimpleNamespace(vid=vid, pid=pid, path=path, usage_page=page, usage=usage, in_len=in_len,
+                           out_len=out_len, feat_len=feat_len, product=product)
+
+
+# ---- a reconnected controller is asked for its extended reports again -------------------------
+
+class _BtPad:
+    """Simple 0x01 reports until the feature read, then 0x31 with a battery status."""
+
+    def __init__(self, features):
+        self.features, self.extended = features, False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        pass
+
+    def drain(self):
+        pass
+
+    def read(self, timeout_ms=0):
+        if not self.extended:
+            time.sleep(0.02)
+            return bytes([0x01]) + bytes(77)
+        report = bytearray(78)
+        report[0], report[54] = 0x31, 0x05
+        return bytes(report)
+
+    def get_feature(self, report_id, length):
+        self.features.append(report_id)
+        self.extended = True
+        return bytes(length)
+
+
+def test_reconnected_bt_dualsense_gets_the_feature_read_again(monkeypatch):
+    from taskbar_battery_widget import dualsense
+    wireless.reset_cache()
+    wireless._inflight.clear()
+    dualsense._triggered.clear()
+    features = []
+    present = [_hid(0x054C, 0x0CE6, "hid#{00001124}_pad", in_len=78)]
+    infos = list(present)
+    monkeypatch.setattr(hid_win, "enumerate_hid",
+                        lambda v=None: [i for i in infos if v is None or i.vid in v])
+    monkeypatch.setattr(hid_win, "HidHandle", lambda path, **kw: _BtPad(features))
+    monkeypatch.setattr(wireless, "_beta", False)
+    monkeypatch.setattr(wireless, "_hid_enabled", True)
+    monkeypatch.setattr(wireless, "_bluetooth", True)
+    try:
+        assert [d.battery for d in real_scan() if d.id == "sony:0ce6"] == [55]
+        infos.clear()                       # disconnected: it was the only HID device
+        real_scan()
+        infos.extend(present)
+        real_scan()
+        assert features == [0x05, 0x05]
+    finally:
+        wireless.reset_cache()
+        dualsense._triggered.clear()
+
+
+@pytest.mark.parametrize("module,vid", [("sony", 0x054C), ("eightbitdo", 0x2DC8)])
+def test_vanished_paths_are_unmarked_for_the_other_readers(rig, module, vid):  # noqa: F811
+    import importlib
+    mod = importlib.import_module(f"taskbar_battery_widget.{module}")
+    state, _calls = rig
+    mod._triggered.add("gone")
+    state["infos"] = [_hid(0x046D, 0xC539, "other")]
+    try:
+        real_scan()
+        assert "gone" not in mod._triggered
+    finally:
+        mod._triggered.discard("gone")

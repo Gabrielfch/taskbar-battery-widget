@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import sys
 import threading
 import time
 
@@ -362,6 +363,19 @@ def _enumerate(cancel: threading.Event, vids=None, name: str = "enum", budget: f
     return _enum_result(call, name, time.monotonic() + (ENUM_BUDGET_S if budget is None else budget))
 
 
+def _forget_vanished(infos, modules: tuple[str, ...]) -> None:
+    """Drop the readers' once-per-connection marks of HID paths that are gone (no device I/O).
+
+    A reader is not called when nothing of its kind is enumerated, so it cannot always do this itself:
+    a device that reconnects must be asked for its extended reports again.
+    """
+    paths = {getattr(i, "path", "") for i in infos}
+    for name in modules:
+        module = sys.modules.get(f"{__package__}.{name}")
+        if module is not None:          # never imported: nothing was marked
+            module._triggered.intersection_update(paths)
+
+
 def _vendor_of(key: str) -> int:
     return int(key.split(":")[0], 16)
 
@@ -414,6 +428,7 @@ def _scan_locked() -> list[Device]:
         now = time.monotonic()
         if infos is None:
             return _snapshot(now)
+    _forget_vanished(infos, ("dualsense", "sony"))
     core_present = {f"{i.vid:04x}:{i.pid:04x}" for i in infos}
     carried = False
     if not core_present and prev_core and now - prev_ts <= CACHE_TTL_S:
@@ -525,6 +540,7 @@ def _scan_locked() -> list[Device]:
         if exp_infos is None:
             exp_present = prev_exp          # inconclusive: keep what was cached
         else:
+            _forget_vanished(exp_infos, ("eightbitdo",))
             exp_present = {f"{i.vid:04x}:{i.pid:04x}" for i in exp_infos}
             add("hyperx-extra", (0x03F0,), hyperx_read, exp_infos)
             add("steelseries", (0x1038,), lazy("steelseries", beta=beta), exp_infos)
