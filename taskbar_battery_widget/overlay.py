@@ -14,10 +14,11 @@ from PySide6.QtWidgets import QWidget
 
 from . import colors, i18n_overlay  # noqa: F401 - i18n_overlay registers the "ov_" strings
 from . import hotkey as hk
-from . import alerts, icons, win_window
+from . import alerts, custom_icons, icons, win_window
 from .config import OVERLAY_CORNERS, OVERLAY_HOTKEYS, OVERLAY_SECONDS, UI_SCALES
 from .device_order import apply_order, order_keys
 from .i18n import tr
+from .models import visibility_key
 from .visibility import visible_devices
 
 log = logging.getLogger(__name__)
@@ -36,6 +37,7 @@ class OverlayRow:
     color: QColor
     dimmed: bool
     low: bool = False           # connected, not charging and at or below its own threshold ("!" mark)
+    key: str = ""               # visibility key: the device's own icon is looked up with it
 
 
 def _cfg(cfg, key):
@@ -56,8 +58,15 @@ def build_rows(devices, cfg) -> list[OverlayRow]:
         threshold = alerts.threshold_for(cfg, d)
         st = colors.row_style(d, threshold, True, by_level)
         low = bool(d.connected and d.battery is not None and not d.charging and d.battery <= threshold)
-        rows.append(OverlayRow(d.name, d.kind, d.battery, bool(d.charging), st.fg, st.dimmed, low))
+        rows.append(OverlayRow(d.name, d.kind, d.battery, bool(d.charging), st.fg, st.dimmed, low,
+                               visibility_key(d.id)))
     return rows
+
+
+def _custom_file(row: OverlayRow) -> str | None:
+    """User image for this row (device > kind) if one is set and loads, the same rule as the pills."""
+    name = custom_icons.file_for(row.kind, row.key)
+    return name if name is not None and custom_icons.usable(name) else None
 
 
 def _scale(cfg) -> float:
@@ -100,7 +109,9 @@ class OverlayWindow(QWidget):
         name_w = min(round(MAX_NAME_PX * self._k),
                      max([fm.horizontalAdvance(r.name) for r in self._rows] or
                          [fm.horizontalAdvance(tr("ov_no_devices"))]))
-        icon_w = round(26 * self._k)
+        # style "none" draws no built-in icon: keep the column only when some row has a user image
+        has_icons = icons.get_icon_style() != "none" or any(_custom_file(r) for r in self._rows)
+        self._icon_w = icon_w = round(26 * self._k) if has_icons else 0
         pct_w = QFontMetrics(self._font(True)).horizontalAdvance("100%!") + round(22 * self._k)
         body = name_w if not self._rows else icon_w + name_w + round(10 * self._k) + pct_w
         self._name_w = name_w
@@ -128,8 +139,12 @@ class OverlayWindow(QWidget):
             fg = QColor(r.color)
             if r.dimmed:
                 fg.setAlpha(colors.DIM_ALPHA)
-            icons.draw_kind_icon(p, r.kind, icon_rect, fg, r.level, r.charging)
-            x = pad + round(26 * self._k)
+            custom = _custom_file(r)
+            if custom is not None:      # animations stay on their first frame: the card is up for a few seconds
+                custom_icons.draw_custom_icon(p, icon_rect, custom, fg.alphaF())
+            else:
+                icons.draw_kind_icon(p, r.kind, icon_rect, fg, r.level, r.charging)
+            x = pad + self._icon_w
             p.setFont(self._font())
             p.setPen(self._dim(QColor(235, 235, 235), r))
             p.drawText(QRectF(x, y, self._name_w, rh),
