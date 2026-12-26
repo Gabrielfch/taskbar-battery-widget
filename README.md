@@ -36,7 +36,8 @@ and `github.com` (the project's releases). What is sent is a plain HTTPS request
 `TaskbarBatteryWidget/<version>`; no device data, identifiers or personal data. Updates are downloaded only
 after you confirm; `SHA256SUMS.txt` must carry a valid Ed25519 signature from the project's embedded key and the installer must match its hash before it runs (you confirm a second time before installing). Everything else runs
 locally. It stores only:
-- Settings: `%APPDATA%\TaskbarBatteryWidget\config.json`
+- Settings: `%APPDATA%\TaskbarBatteryWidget\config.json` (if the file is ever invalid, a copy is kept next to
+  it as `config.json.bad`)
 - Logs: `%LOCALAPPDATA%\TaskbarBatteryWidget\logs` (`app.log`, `devices.log`), rotated at 1 MB x 3
 - Optional detailed device logs: `%LOCALAPPDATA%\TaskbarBatteryWidget\logs\devices\`, one CSV file per device
   with one row per minute, capped at 4 MB per device (older rotated files are deleted after 90 days). Each

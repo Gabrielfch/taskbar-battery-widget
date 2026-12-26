@@ -1,18 +1,29 @@
-"""JSON settings stored in %APPDATA%\\TaskbarBatteryWidget\\config.json (corrupt/missing => defaults)."""
+"""JSON settings stored in %APPDATA%\\TaskbarBatteryWidget\\config.json (missing => defaults).
+
+An invalid file is copied to ``config.json.bad`` before the defaults replace it. A file that exists but cannot
+be read is never overwritten: saving first reads it again and re-applies what changed in this session.
+"""
 from __future__ import annotations
 
 import copy
 import json
+import logging
 import os
 import re
 import shutil
 import tempfile
+import time
 from pathlib import Path
 
 from .custom_icons import safe_name as _safe_icon_name
 from .i18n import LANGUAGES as _i18n_languages
 from .models import KINDS, is_visibility_key, visibility_key
 from .naming import sanitize_name
+
+log = logging.getLogger(__name__)
+
+READ_ATTEMPTS = 3               # a locked file (antivirus, sync tool) is usually free again right away
+READ_RETRY_S = 0.1
 
 DEFAULTS = {
     "low_threshold": 20,
@@ -341,18 +352,65 @@ class Config:
         else:
             self.path = default_path()
             migrate_legacy_config(self.path)
-        self.is_new = not self.path.exists()     # no settings file yet: first run of the app
+        self.is_new = False             # True: no settings file yet, first run of the app
+        self.unreadable = False         # True: the file exists but could not be read: do not overwrite it
+        self._save_failed = False
+        self._changed: set[str] = set()
         self._data = {k: _copy(v) for k, v in DEFAULTS.items()}
         self._load()
 
     def _load(self):
+    def _read(self) -> dict | None:
+        """Stored settings: None when there is no file, {} when it is invalid (and has been backed up).
+        Raises OSError when it cannot be read, or the invalid file cannot be backed up."""
+        for attempt in range(1, READ_ATTEMPTS + 1):
+            try:
+                data = self.path.read_bytes()
+                break
+            except (FileNotFoundError, NotADirectoryError):
+                return None
+            except OSError:
+                if attempt == READ_ATTEMPTS:
+                    raise
+                time.sleep(READ_RETRY_S)
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            raw = json.loads(data.decode("utf-8-sig"))       # tolerate the BOM some editors add
+        except (ValueError, RecursionError):
+            raw = None
+        if isinstance(raw, dict):
+            return raw
+        self.path.with_name(self.path.name + ".bad").write_bytes(data)
+        log.warning("config.json is not valid: kept a copy as config.json.bad and using the defaults")
+        return {}
+
+        try:
+            raw = self._read()
+        except OSError as e:
+            self.unreadable = True
+            log.warning("could not read config.json (%s): using the defaults without overwriting it",
+                        type(e).__name__)
             return
-        if not isinstance(raw, dict):
+        if raw is None:
+            self.is_new = True
             return
         if isinstance(raw.get("detail_log_devices"), list):
+        self._apply(raw)
+
+    def _recover(self) -> bool:
+        """The file could not be read before: read it now and re-apply what changed in this session."""
+        mine = {k: self._data[k] for k in self._changed}
+        try:
+            raw = self._read()
+        except OSError:
+            return False
+        self.unreadable = False
+        self._data = {k: _copy(v) for k, v in DEFAULTS.items()}
+        if raw is not None:
+            self._apply(raw)
+        self._data.update(mine)
+        return True
+
+    def _apply(self, raw: dict):
             raw["detail_log_devices"] = raw["detail_log_devices"][:MAX_DETAIL_DEVICES]
         for key in DEFAULTS:
             if key == "device_aliases":
@@ -424,9 +482,12 @@ class Config:
             value = _clean_floating(value)              # clamps dx/dy
         self._data[key] = _copy(value)
         self.save()
+        self._changed.add(key)
 
     def save(self):
         tmp = None
+        if self.unreadable and not self._recover():
+            return
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             fd, tmp = tempfile.mkstemp(prefix=self.path.stem + ".", suffix=".tmp",
@@ -437,8 +498,11 @@ class Config:
                 os.fsync(f.fileno())
             os.replace(tmp, self.path)
             tmp = None
-        except OSError:
-            pass
+            self._save_failed = False
+        except OSError as e:
+            if not self._save_failed:               # once per failure streak; no path (it has the user name)
+                log.warning("could not save config.json (%s)", type(e).__name__)
+            self._save_failed = True
         finally:
             if tmp is not None:
                 try:

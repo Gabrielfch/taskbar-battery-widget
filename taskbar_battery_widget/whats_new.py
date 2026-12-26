@@ -125,7 +125,7 @@ def plan_startup(cfg, current: str = __version__, dirs: list[Path] | None = None
     ``last_seen_version`` is saved before anything is shown so a crash cannot make it repeat.
     """
     cur = updater.parse_version(current)
-    if cur is None:
+    if cur is None or getattr(cfg, "unreadable", False):     # unknown history: do not repeat the guides
         return StartupPlan()
     seen = updater.parse_version(cfg.get("last_seen_version")) or (0, 0, 0)
     first_run = bool(getattr(cfg, "is_new", False)) and not cfg.get("tutorial_seen")

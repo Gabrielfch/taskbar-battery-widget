@@ -386,7 +386,7 @@ def main() -> int:
             cfg.set("start_with_windows", True)
         # Only packaged builds (installer/portable) re-point the Run value automatically; a source
         # checkout must not steal the startup entry from the installed app just by being launched.
-        if getattr(sys, "frozen", False):
+        if getattr(sys, "frozen", False) and not getattr(cfg, "unreadable", False):
             startup.sync(bool(cfg.get("start_with_windows")))
     except Exception:
         log.exception("start-with-Windows sync failed")
