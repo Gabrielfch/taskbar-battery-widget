@@ -44,7 +44,6 @@ SCHEMA = 1
 STATUS_NAME = "status.json"
 DEFAULT_PORT = 47210
 PORT_MIN, PORT_MAX = 1024, 65535
-PORT_PRESETS = (47210, 47211, 47212, 8765, 9876)
 LOOPBACK = "127.0.0.1"
 EMPTY_STATUS = {"schema": SCHEMA, "devices": []}
 CLI_FLAG = "--json"
@@ -410,9 +409,6 @@ class Integrations:
         self._devices = list(devices)
         self._rates = dict(rates) if rates else None
         self.sync()
-
-    def set_rates(self, rates) -> None:
-        self._rates = dict(rates) if rates else None
 
     def sync(self) -> None:
         """Re-read the options and bring the file and the server in line. Never raises."""

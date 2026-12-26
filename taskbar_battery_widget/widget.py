@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import html
 import math
-import sys  # noqa: F401  (tests read widget.sys.platform)
+import sys
 import time
 
 import shiboken6
@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (QAccessible, QAccessibleEvent, QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter,
                            QImage, QPainterPath, QPen, QRegion)
-from PySide6.QtWidgets import QMenu, QWidget
+from PySide6.QtWidgets import QWidget
 
 from . import animation
 from . import custom_icons
@@ -20,7 +20,7 @@ from . import halftone
 from . import taskbar
 from . import taskbar_child
 from .alerts import threshold_for
-from .colors import (TASKBAR_BASE, band_color, battery_color, ensure_contrast, pill_tint, row_style, separator_color,
+from .colors import (DIM_ALPHA, IDLE_ALPHA, TASKBAR_BASE, band_color, battery_color, ensure_contrast, pill_tint, row_style, separator_color,
                      taskbar_base)
 from .config import FLOATING_ANCHORS, PILL_STYLES, UI_SCALES
 from .i18n import kind_name as _kind_name, tr
@@ -29,13 +29,13 @@ from .device_order import apply_order
 from .models import Device, visibility_key
 from .naming import sanitize_name
 from .remaining import remaining_text
-from .popup import HOVER_DELAY_MS, HoverPopup, PopupContent, build_popup_content, place_popup, stale_text
+from .popup import HOVER_DELAY_MS, HoverPopup, PopupContent, build_popup_content, link_label, place_popup, stale_text
 from .placement import (FLOATING_SPACE_SHARE, FREE_SPACE_SHARE, MAX_PILL_H, MIN_LIMIT, MIN_PILL_H, REASON_LEFT_NEEDS_CENTERED,  # noqa: F401
                         REASON_NO_TASKBAR_FLOATING, Env,
                         Placement, ScreenInfo, center_rect_y, choose_placement, compute_placement, lookup_floating,
                         pill_height_for, resolve_screen, snap_anchor, taskbar_for_screen)
 from .win_window import (_TaskbarMoveWatch, _ZGuard, _apply_ex_styles, _assert_topmost, _foreground, _post_null,  # noqa: F401
-                         popup_menu_foreground, set_click_through, shift_down)
+                         set_click_through, shift_down)
 
 MARGIN = 2           # outer margin around the pills (logical px)
 SPACING = 4          # gap between pills
@@ -187,8 +187,6 @@ def tooltip_html(text: str) -> str:
 
 
 
-IDLE_ALPHA = 153     # ~60 % opacity of the icon and bar of sleeping devices (never of the text)
-DIM_ALPHA = 170      # icon of a disconnected device
 FLASH_MS, FLASH_TICKS = 300, 6
 
 
@@ -253,7 +251,6 @@ class TaskbarWidget(QWidget):
         self._pill_scale = 1.0          # effective pill height / the height the placement asked for
         self._vertical = False
         self._styled = False
-        self._menu: QMenu | None = None
         self._last_geom = None
         self._floating = False          # last applied placement was floating (draws a backdrop, drags)
         self._cur_screen: ScreenInfo | None = None
@@ -365,9 +362,6 @@ class TaskbarWidget(QWidget):
             return theme == "dark"
         return not self._light
 
-    def set_menu(self, menu: QMenu) -> None:
-        self._menu = menu
-
     def start(self) -> None:
         self._stopped = False
         self._timer.start()
@@ -434,9 +428,8 @@ class TaskbarWidget(QWidget):
             name = sanitize_name(d.name) or "?"
             label = self._name_prefix(name)
             kind_name = _kind_name(d.kind) if d.kind else ""
-            link = getattr(d, "link", "bluetooth")
-            link_key = {"2.4ghz": "link_24ghz", "usb": "link_usb"}.get(link, "link_bluetooth")
-            kind_name = f"{kind_name} - {tr(link_key)}" if kind_name else tr(link_key)
+            link = link_label(d)
+            kind_name = f"{kind_name} - {link}" if kind_name else link
             if getattr(d, "stale", False) and d.battery is not None:
                 last = stale_text(d)
                 pills.append(_Pill(d.kind, self._level_text(d.battery), f"{name}\n{last}\n{kind_name}", dim=True,
@@ -1479,8 +1472,6 @@ class TaskbarWidget(QWidget):
 
     def _open_menu(self, gp: QPoint) -> None:
         self.context_menu_requested.emit(gp)
-        if self._menu is not None:
-            popup_menu_foreground(self._menu, gp, int(self.winId()))
 
     # ---- keyboard / accessibility
     def _set_kfocus(self, idx: int) -> None:

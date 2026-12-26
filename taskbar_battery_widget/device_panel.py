@@ -38,7 +38,6 @@ ROW_MARGIN_L, ROW_MARGIN_R, ROW_SPACING, ROW_BORDER = 8, 4, 8, 2
 MAX_ALIAS_LEN = 48
 ARM_FALLBACK_MS = 800      # if the panel is still not armed this long after show_at, retry activation
 HIDE_CHECK_MS = 50        # re-check the application state this long after the focus window changed
-HIDE_GRACE_S = 0.3        # a tray click this soon after the panel closed is the click that closed it
 
 def _t(key: str, lang: str, **kw) -> str:
     return i18n.tr_in(lang, "panel_" + key if key != "show_all" else key, **kw)
@@ -845,7 +844,6 @@ class DevicePanel(QFrame):
             bell.setToolTip(i18n.tr_in(lang, "al_muted_tip"))
             bell.setAccessibleName(i18n.tr_in(lang, "al_muted_tip"))
             h.addWidget(bell)
-        avail = 0       # the alias editor takes the width of the name label
 
         buttons: list[QToolButton] = []
         if self.show_logging:
@@ -899,8 +897,8 @@ class DevicePanel(QFrame):
                                 else band_color("grey", self._dark)))
         pen.installEventFilter(self)
         self._buttons[(row.key, "alias")] = pen
-        pen.clicked.connect(lambda _=False, r=row, c=cv, n=name, a=avail, lg=lang:
-                            self._start_edit(r, c, n, a, lg))
+        pen.clicked.connect(lambda _=False, r=row, c=cv, n=name, lg=lang:
+                            self._start_edit(r, c, n, lg))
         h.addWidget(pen)
         buttons.append(pen)
 
@@ -1210,7 +1208,7 @@ class DevicePanel(QFrame):
         self.logging_toggled.emit(key, on)
 
     # ------------------------------------------------------------------ alias editing
-    def _start_edit(self, row: PanelRow, layout: QVBoxLayout, label: QLabel, width: int, lang: str) -> None:
+    def _start_edit(self, row: PanelRow, layout: QVBoxLayout, label: QLabel, lang: str) -> None:
         if self._edit is not None:
             self._finish_edit(True)
             return

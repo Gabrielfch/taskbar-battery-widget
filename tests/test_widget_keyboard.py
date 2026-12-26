@@ -66,11 +66,10 @@ def test_enter_and_space_show_card(qapp):
     wd.hide()
 
 
-def test_menu_key_and_shift_f10_open_menu(qapp, monkeypatch):
+def test_menu_key_and_shift_f10_open_menu(qapp):
     wd = _widget()
     opened = []
-    monkeypatch.setattr(w, "popup_menu_foreground", lambda m, pos, hwnd=0: opened.append(pos))
-    wd.set_menu(QMenu())
+    wd.context_menu_requested.connect(opened.append)
     wd._set_kfocus(0)
     _key(wd, Qt.Key.Key_Menu)
     _key(wd, Qt.Key.Key_F10, Qt.KeyboardModifier.ShiftModifier)
@@ -115,7 +114,7 @@ def test_popup_menu_foreground_sets_foreground_then_posts_wm_null(qapp, monkeypa
     monkeypatch.setattr(win_window, "_u32", fake)
     menu = QMenu()
     menu.addAction("x")
-    w.popup_menu_foreground(menu, qapp.primaryScreen().geometry().center(), owner_hwnd=1234)
+    win_window.popup_menu_foreground(menu, qapp.primaryScreen().geometry().center(), owner_hwnd=1234)
     mh = int(menu.winId())
     assert fake.calls[0] == ("fg", mh)
     menu.hide()

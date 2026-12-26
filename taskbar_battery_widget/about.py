@@ -587,8 +587,6 @@ class AboutDialog(QDialog):
 
 class AutoUpdateChecker(QObject):
     """Silent daily check: first run 60 s after start, then re-evaluated every few hours."""
-    release_found = Signal(object)
-
     def __init__(self, cfg, tray, parent=None):
         super().__init__(parent)
         self._cfg = cfg
@@ -628,7 +626,6 @@ class AutoUpdateChecker(QObject):
         if rel is None:
             return
         self._tray.set_available_release(rel)
-        self.release_found.emit(rel)
         if self._notified != rel.version:
             self._notified = rel.version
             self._tray.notify(tr("upd_notify_title"), tr("upd_notify_body", version=rel.version),

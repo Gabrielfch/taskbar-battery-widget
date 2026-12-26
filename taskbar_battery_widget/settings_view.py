@@ -422,9 +422,6 @@ class SettingsView(QWidget):
     def content_height(self) -> int:
         return self._height()
 
-    def header_height(self) -> int:
-        return self._header.sizeHint().height()
-
     def focus_order(self) -> list:
         return list(self._order)
 
@@ -437,9 +434,6 @@ class SettingsView(QWidget):
         target = self._order[-1] if self._order else self._back
         target.setFocus(Qt.FocusReason.TabFocusReason)
         self._scroll.ensureWidgetVisible(target)
-
-    def focus_back(self) -> None:
-        self._back.setFocus(Qt.FocusReason.TabFocusReason)
 
     # ------------------------------------------------------------------ building
     def _height(self) -> int:
