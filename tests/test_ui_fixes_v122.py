@@ -1,10 +1,14 @@
 """UI fixes of 1.22: taskbar child release, overlay order and icons, paint cost, menu and statistics memory."""
 from __future__ import annotations
 
-from PySide6.QtGui import QColor, QImage
+import pytest
+from PySide6.QtCore import QRect, Qt
+from PySide6.QtGui import QColor, QImage, QRegion
 from test_attach_taskbar import TASKBAR_HWND, env  # noqa: F401 - pytest fixture
 
 from taskbar_battery_widget import custom_icons, icons, overlay
+from taskbar_battery_widget import widget as w
+from taskbar_battery_widget.colors import battery_color
 from taskbar_battery_widget.config import Config
 from taskbar_battery_widget.models import Device, visibility_key
 
@@ -78,3 +82,67 @@ def test_overlay_without_icons_leaves_no_gap(qapp, tmp_path):
     finally:
         icons.set_icon_style("outline")
     assert with_icon.width() - without.width() == 26
+
+
+# ------------------------------------------------------------------ paint cost
+def _pills(tmp_path, devices, **values):
+    cfg = Config(tmp_path / "paint.json")
+    for key, value in values.items():
+        cfg.set(key, value)
+    wd = w.TaskbarWidget(cfg)
+    wd.set_devices(devices)
+    return wd, cfg
+
+
+def test_a_full_battery_on_charge_does_not_pulse(qapp, tmp_path):
+    icons.set_icon_style("outline")
+    wd, _ = _pills(tmp_path, [Device("a", "a", "mouse", 100, True, charging=True),
+                              Device("b", "b", "mouse", 99, True, charging=True)])
+    try:
+        assert [i for i, _ms in wd._anim_plan(0)] == [1]
+        wd._anim_live = lambda: True
+        now = [0]
+        wd._clock.now_ms = lambda: now[0]
+        x, y, width, h = wd._rects[0]
+        full = wd._render_image().copy(x, y, width, h)
+        now[0] = 1000       # trough of the charging pulse
+        assert wd._render_image().copy(x, y, width, h) == full
+    finally:
+        del wd._clock.now_ms        # the clock is shared
+        wd.close()
+
+
+@pytest.mark.parametrize("style", ["classic", "soft", "transparent", "compact"])
+def test_partial_repaint_draws_only_the_touched_pill_and_looks_the_same(qapp, tmp_path, monkeypatch, style):
+    wd, _ = _pills(tmp_path, [_device("a"), _device("b", level=15), _device("c")], pill_style=style)
+    try:
+        drawn = []
+        real = w.draw_kind_icon
+        monkeypatch.setattr(w, "draw_kind_icon", lambda *args: drawn.append(1) or real(*args))
+        full = wd.grab().toImage()
+        for x, y, width, h in wd._rects:
+            drawn.clear()
+            area = QRect(x - 1, y - 1, width + 2, h + 2)
+            part = QImage(full.size(), full.format())
+            part.setDevicePixelRatio(full.devicePixelRatio())
+            part.fill(Qt.GlobalColor.transparent)
+            wd.render(part, area.topLeft(), QRegion(area))
+            assert len(drawn) == 1
+            assert part.copy(x, y, width, h) == full.copy(x, y, width, h)
+    finally:
+        wd.close()
+
+
+def test_painting_does_not_re_read_the_per_device_thresholds(qapp, tmp_path, monkeypatch):
+    wd, cfg = _pills(tmp_path, [_device("a", level=33), _device("b")],
+                     device_thresholds={visibility_key("a"): 40})
+    try:
+        assert wd._pills[0].alert
+        read = []
+        real = cfg.get
+        monkeypatch.setattr(cfg, "get", lambda key: read.append(key) or real(key))
+        wd.grab()
+        assert "device_thresholds" not in read
+        assert wd.pill_color(wd._pills[0]) == battery_color(33, False, 40, wd._pill_dark())
+    finally:
+        wd.close()

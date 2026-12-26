@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (QAccessible, QAccessibleEvent, QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter,
-                           QImage, QPainterPath, QPen)
+                           QImage, QPainterPath, QPen, QRegion)
 from PySide6.QtWidgets import QMenu, QWidget
 
 from . import animation
@@ -208,10 +208,15 @@ class _Pill:
     a11y: str = ""              # spoken summary of the pill
     members: list | None = None # for the "+N" overflow pill: the pills it stands for
     name: str = ""              # "Show device names": 'Name ' drawn before the level (and before the "!")
+    threshold: int | None = None    # low level of the device, read at rebuild (painting must not re-read it)
 
     def shown(self) -> str:
         """The text drawn on the pill: name, warning mark, level."""
         return self.name + ("!" if self.warn else "") + self.text
+
+    def pulses_charge(self) -> bool:
+        """The charging bolt breathes until the battery is full; then it stays still."""
+        return self.charging and (self.level is None or self.level < 100)
 
 
 def _attach_supported() -> bool:
@@ -464,7 +469,7 @@ class TaskbarWidget(QWidget):
                     spoken += f" {tr('low_warning')}"
                 pills.append(_Pill(d.kind, self._level_text(d.battery), tip, name=label,
                                    low=d.battery <= threshold, charging=bool(d.charging),
-                                   level=d.battery, device=d, idle=idle,
+                                   level=d.battery, device=d, idle=idle, threshold=threshold,
                                    warn="warn" in st.cues, alert=alert, a11y=spoken))
         if not pills and self._cfg_get("show_when_empty", False):
             pills.append(_Pill("bluetooth", tr("pill_none"), tr("no_devices"), dim=True,
@@ -526,7 +531,8 @@ class TaskbarWidget(QWidget):
         """Level colour of a pill, or None when it has no reading / colours are off."""
         if self._color_mode() == "mono" or pill.level is None:
             return None
-        return battery_color(pill.level, pill.charging, self._threshold(pill.device), self._pill_dark())
+        threshold = pill.threshold if pill.threshold is not None else self._threshold(pill.device)
+        return battery_color(pill.level, pill.charging, threshold, self._pill_dark())
 
     def _ui_pct(self) -> int:
         """Config ui_scale (90 / 100 / 115 / 130); anything else counts as 100."""
@@ -1050,7 +1056,7 @@ class TaskbarWidget(QWidget):
                 name = self._custom_file(pill, 0)
                 if name is not None and custom_icons.is_animated(name):
                     ms = custom_icons.ms_to_next_frame(name, now)
-                if pill.charging and (style != "battery" or name is None):
+                if pill.pulses_charge() and (style != "battery" or name is None):
                     ms = animation.PULSE_INTERVAL_MS if ms is None else min(ms, animation.PULSE_INTERVAL_MS)
             if pill.alert and self._flash_left == 0:
                 ms = animation.PULSE_INTERVAL_MS if ms is None else min(ms, animation.PULSE_INTERVAL_MS)
@@ -1153,9 +1159,10 @@ class TaskbarWidget(QWidget):
                 QTimer.singleShot(0, self._child_failed)
             return
         p = QPainter(self)
-        self._paint_content(p)
+        self._paint_content(p, _e.region() if _e is not None else None)
 
-    def _paint_content(self, p: QPainter) -> None:
+    def _paint_content(self, p: QPainter, region: QRegion | None = None) -> None:
+        """Draw the pills; with `region`, only those it touches (None: all, e.g. the taskbar child's frame)."""
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         dark = self._pill_dark()
         fg = self._colors()
@@ -1181,6 +1188,8 @@ class TaskbarWidget(QWidget):
         color_text = self._cfg_get("pill_color_text", True) is not False
         show_bar = self._cfg_get("pill_show_bar", True) is not False
         for i, (pill, (x, y, w, h)) in enumerate(zip(self._pills, self._rects)):
+            if region is not None and not region.intersects(QRect(x - 1, y - 1, w + 2, h + 2)):
+                continue        # 1 px of slack for the antialiased edges
             r = QRectF(x, y, w, h)
             level_color = self.pill_color(pill)
             color = self._text_color(pill, fg, dark)
@@ -1242,7 +1251,7 @@ class TaskbarWidget(QWidget):
                 icon_color = QColor(icon_color)
                 icon_color.setAlpha(IDLE_ALPHA)
             custom = self._custom_file(pill, icon)
-            chg = animation.charge_pulse(now) if pill.charging else 1.0     # charging bolt: opacity 60-100 %
+            chg = animation.charge_pulse(now) if pill.pulses_charge() else 1.0   # bolt: opacity 60-100 %
             if custom is not None:      # user image: drawn in every style (also "none"), dimmed like the icon
                 custom_icons.draw_custom_icon(p, ir, custom, icon_color.alphaF(), now)
                 text_x = x + self._pad + icon + self._gap
