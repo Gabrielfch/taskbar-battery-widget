@@ -189,6 +189,10 @@ def test_row_menu_by_keyboard_and_muted_description(qapp, monkeypatch):
     class FakeMenu:
         def exec(self, pos):
             opened.append(pos)
+
+        def deleteLater(self):
+            pass
+
     monkeypatch.setattr(p, "_row_menu", lambda k: FakeMenu() if k == key else None)
     try:
         btn = p._buttons[(key, "alias")]
