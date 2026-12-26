@@ -138,8 +138,11 @@ def _isolate_module_state():
         hidpp._group_inflight.clear()
         hidpp._info_cache.clear()
         hid_win._info_cache.clear()
-        getattr(razer, "_last", {}).clear()
+        hid_win._probe_tries.clear()
+        for seen in (razer._last, razer._answered, razer._silent):
+            seen.clear()
         wireless.reset_cache()
+        wireless.set_sources(True, True)
         from taskbar_battery_widget import unit_links
         unit_links.default().reset(clear_disk=True)
         from taskbar_battery_widget import colors, icons

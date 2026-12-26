@@ -356,7 +356,7 @@ def test_device_without_product_string_is_not_probed_forever(monkeypatch):
 
 # ---- HyperX: an impossible voltage is not 0 % -------------------------------------------------
 
-@pytest.mark.parametrize("mv", [0, 2999, 5001, 0xFFFF])
+@pytest.mark.parametrize("mv", [0, 1, 2999])
 def test_hyperx_impossible_voltage_is_no_reading(monkeypatch, mv):
     install_clock(monkeypatch, hyperx)
 

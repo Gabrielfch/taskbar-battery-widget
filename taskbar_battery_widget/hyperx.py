@@ -39,10 +39,9 @@ REPORT_ID = 0x21
 REQUEST_HEAD = bytes([REPORT_ID, 0xFF, 0x05])
 ALLOWED_REQUESTS = frozenset({REQUEST_HEAD + bytes(REPORT_LEN - 3)})
 CHARGING_MV = 0x100B                # above this the cell is being charged
-# Outside this range the reply is not a cell voltage (a single Li-ion cell cuts off around 3.0 V, 300 mV
-# below the curve's 0 %, and cannot exceed the 5 V USB rail): no reading, rather than a false 0 %.
+# Below this the reply is not a cell voltage (a single Li-ion cell cuts off around 3.0 V, 300 mV below the
+# curve's 0 %): no reading, rather than a false 0 %. No upper limit: any high value means "charging".
 MIN_PLAUSIBLE_MV = 3000
-MAX_PLAUSIBLE_MV = 5000
 DEFAULT_NAME = "HyperX Cloud Flight Wireless"
 DEVICE_BUDGET_S = 1.5
 FALLBACK_PROBE_S = 0.6      # first-query cap on an unverified (fallback) collection
@@ -69,7 +68,7 @@ def parse_reply(buf: bytes | None) -> int | None:
 
 def voltage_to_percent(mv: int) -> int | None:
     """Percent for a cell voltage; None when the value cannot be one."""
-    if not MIN_PLAUSIBLE_MV <= mv <= MAX_PLAUSIBLE_MV:
+    if mv < MIN_PLAUSIBLE_MV:
         return None
     if mv <= _CURVE[0][0]:
         return 0
@@ -98,7 +97,7 @@ def _query(h, deadline: float, cancel: threading.Event | None) -> int | None:
             return None
         left = int((deadline - time.monotonic()) * 1000)
         mv = parse_reply(h.read(timeout_ms=max(1, min(250, left))))
-        if mv is not None and MIN_PLAUSIBLE_MV <= mv <= MAX_PLAUSIBLE_MV:
+        if mv is not None and mv >= MIN_PLAUSIBLE_MV:
             return mv
     return None
 
