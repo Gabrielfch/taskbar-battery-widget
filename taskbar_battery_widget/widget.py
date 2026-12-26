@@ -20,7 +20,8 @@ from . import halftone
 from . import taskbar
 from . import taskbar_child
 from .alerts import threshold_for
-from .colors import (DIM_ALPHA, IDLE_ALPHA, TASKBAR_BASE, band_color, battery_color, ensure_contrast, pill_tint, row_style, separator_color,
+from .colors import (DIM_ALPHA, IDLE_ALPHA, TASKBAR_BASE, band_color, battery_color, ensure_contrast, pill_tint,
+                     row_style, separator_color,
                      taskbar_base)
 from .config import FLOATING_ANCHORS, PILL_STYLES, UI_SCALES
 from .i18n import kind_name as _kind_name, tr
