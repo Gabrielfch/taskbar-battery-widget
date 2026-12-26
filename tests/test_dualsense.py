@@ -120,7 +120,7 @@ def test_usb_read():
 
 def test_default_name_and_edge_pid():
     [d] = run(FakeHandle([usb_report(0x05)]), [info(pid=0x0DF2, product="")])
-    assert d.id == "sony:0df2" and d.name == "DualSense Wireless Controller" and d.battery == 55
+    assert d.id == "sony:0df2" and d.name == "DualSense Edge Wireless Controller" and d.battery == 55
 
 
 def test_bt_simple_triggers_one_feature_then_extended():

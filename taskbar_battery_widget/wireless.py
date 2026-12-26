@@ -248,11 +248,25 @@ def _norm(name: str) -> str:
     return " ".join((name or "").lower().split())
 
 
+_GENERIC_PAD_NAME = "wireless controller"         # Windows' Bluetooth name of a DualShock 4
+_DS4_ID_PREFIXES = ("sony:05c4", "sony:09cc")
+
+
 def _same_device(a: Device, b: Device) -> bool:
+    """Is `b` (wireless reading) the same device as `a` (Bluetooth entry)?"""
     if a.kind != b.kind:
         return False
     na, nb = _norm(a.name), _norm(b.name)
     if not (na and nb):
+        return False
+    ds4 = b.id.startswith(_DS4_ID_PREFIXES)
+    if na == _GENERIC_PAD_NAME:
+        # says nothing about the model: only a DualShock 4 on Bluetooth is known to be it. No substring
+        # match ("Xbox Wireless Controller" is another pad), and a cabled pad is not a connected BT one.
+        if b.link == "bluetooth":
+            return ds4 or na == nb
+        return na == nb and not a.connected
+    if ds4 and nb == _GENERIC_PAD_NAME:             # a DualShock 4 is no "... Wireless Controller"
         return False
     if na == nb:
         return True

@@ -128,3 +128,47 @@ def test_dongles_off_stops_the_compx_listener(monkeypatch, bluetooth):
         assert again is not listener and again.alive()
     finally:
         compx.stop_all()
+
+
+# ---- Bluetooth duplicates of Sony controllers -------------------------------------------------
+
+def _pad(id_, name, battery=50, link="bluetooth", connected=True):
+    return Device(id=id_, name=name, kind="gamepad", battery=battery, connected=connected, link=link)
+
+
+def test_dualsense_edge_default_name_matches_windows():
+    from taskbar_battery_widget import dualsense
+
+    class Usb(_BtPad):
+        def read(self, timeout_ms=0):
+            report = bytearray(64)
+            report[0], report[53] = 0x01, 0x05
+            return bytes(report)
+
+    [d] = dualsense.read_dualsense([_hid(0x054C, 0x0DF2, "usb")], time.monotonic() + 2,
+                                   handle_factory=lambda path, **kw: Usb([]))
+    assert d.name == "DualSense Edge Wireless Controller"
+
+
+def test_bluetooth_ds4_merges_with_the_windows_wireless_controller():
+    bt = _pad("bt:1", "Wireless Controller", battery=None)
+    ds4 = _pad("sony:05c4", "DualShock 4", battery=45)
+    assert [d.id for d in wireless.merge_devices([bt], [ds4])] == ["sony:05c4"]
+
+
+@pytest.mark.parametrize("primary,extra", [
+    (_pad("bt:1", "Xbox Wireless Controller"), _pad("sony:05c4", "DualShock 4")),
+    (_pad("bt:1", "Wireless Controller", None), _pad("xinput:0", "Xbox Wireless Controller", link="2.4ghz")),
+    (_pad("bt:1", "Wireless Controller", None), _pad("sony:05c4", "Wireless Controller", link="usb")),
+    (_pad("bt:1", "DualSense Wireless Controller", None),
+     _pad("sony:05c4", "Wireless Controller", link="usb")),
+    (_pad("bt:1", "Wireless Controller", None), _pad("sony:05c4:usb", "DualShock 4", link="usb")),
+])
+def test_different_controllers_are_not_merged(primary, extra):
+    assert len(wireless.merge_devices([primary], [extra])) == 2
+
+
+def test_cabled_pad_still_merges_with_its_disconnected_bluetooth_entry():
+    bt = _pad("bt:1", "Wireless Controller", battery=None, connected=False)
+    usb = _pad("sony:05c4", "Wireless Controller", link="usb")
+    assert [d.id for d in wireless.merge_devices([bt], [usb])] == ["sony:05c4"]

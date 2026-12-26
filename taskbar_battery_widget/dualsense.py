@@ -30,6 +30,8 @@ SIMPLE_ID = 0x01
 FEATURE_ID = 0x05                       # calibration report: reading it enables extended mode
 ALLOWED_FEATURE_IDS = frozenset({FEATURE_ID})
 DEFAULT_NAME = "DualSense Wireless Controller"
+# names Windows gives over Bluetooth, where no product string is read: needed to merge the two entries
+DEFAULT_NAMES = {0x0DF2: "DualSense Edge Wireless Controller"}
 PASSIVE_S = 0.6
 DEVICE_BUDGET_S = 1.8
 
@@ -150,7 +152,8 @@ def read_dualsense(infos, deadline: float, cancel: threading.Event | None = None
             # first controller of a pid keeps 'sony:<pid>'; further identical ones get a path hash
             dev_id = f"sony:{i.pid:04x}" + (f":{path_hash(i.path)}" if nth else "")
             out.append(Device(id=dev_id,
-                              name=sanitize_name(getattr(i, "product", "") or "") or DEFAULT_NAME,
+                              name=sanitize_name(getattr(i, "product", "") or "")
+                              or DEFAULT_NAMES.get(i.pid, DEFAULT_NAME),
                               kind="gamepad", battery=level, connected=True, charging=charging,
                               link=tr, source="hid"))
         return out
