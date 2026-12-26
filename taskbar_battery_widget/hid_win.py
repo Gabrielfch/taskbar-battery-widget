@@ -209,6 +209,10 @@ def _path_matches_vendor(path: str, vendor_ids) -> bool:
 # probe (open + several HidD_* calls) can be slow; entries vanish with their path.
 _info_cache: dict[str, HidInfo] = {}
 _info_cache_lock = threading.Lock()
+# A probe can fail just once (device still starting up, busy driver): an incomplete one is repeated on
+# the next scans, up to PROBE_TRIES in total (many devices simply have no product string).
+PROBE_TRIES = 3
+_probe_tries: dict[str, int] = {}       # path -> incomplete probes so far
 
 
 def enumerate_hid(vendor_ids: tuple[int, ...] | None = None) -> list[HidInfo]:
@@ -225,6 +229,8 @@ def enumerate_hid(vendor_ids: tuple[int, ...] | None = None) -> list[HidInfo]:
         live = set(paths)
         for gone in [p for p in _info_cache if p not in live]:
             del _info_cache[gone]
+        for gone in [p for p in _probe_tries if p not in live]:
+            del _probe_tries[gone]
     for path in paths:
         if vendor_ids is not None and not _path_matches_vendor(path, vendor_ids):
             continue
@@ -243,10 +249,12 @@ def enumerate_hid(vendor_ids: tuple[int, ...] | None = None) -> list[HidInfo]:
                 continue
             info = HidInfo(path=path, vid=attr.VendorID, pid=attr.ProductID)
             pp = ctypes.c_void_p()
+            has_caps, has_product = False, True
             if _ok(_hid.HidD_GetPreparsedData(h, ctypes.byref(pp))):
                 try:
                     caps = _HIDP_CAPS()
                     if _hid.HidP_GetCaps(pp, ctypes.byref(caps)) == HIDP_STATUS_SUCCESS:
+                        has_caps = True
                         info.usage_page, info.usage = caps.UsagePage, caps.Usage
                         info.in_len = caps.InputReportByteLength
                         info.out_len = caps.OutputReportByteLength
@@ -255,10 +263,16 @@ def enumerate_hid(vendor_ids: tuple[int, ...] | None = None) -> list[HidInfo]:
                     _hid.HidD_FreePreparsedData(pp)
             if not _is_bluetooth_path(path):        # the call can block for seconds on Bluetooth
                 sbuf = ctypes.create_unicode_buffer(128)
-                if _ok(_hid.HidD_GetProductString(h, sbuf, ctypes.sizeof(sbuf))):
+                has_product = _ok(_hid.HidD_GetProductString(h, sbuf, ctypes.sizeof(sbuf)))
+                if has_product:
                     info.product = sbuf.value
             with _info_cache_lock:
-                _info_cache[path] = dataclasses.replace(info)
+                tries = _probe_tries.get(path, 0) + 1
+                if has_caps and has_product or tries >= PROBE_TRIES:
+                    _info_cache[path] = dataclasses.replace(info)
+                    _probe_tries.pop(path, None)
+                else:
+                    _probe_tries[path] = tries
             out.append(info)
         except Exception:
             log.debug("HID probe failed for %s", redact_path(path), exc_info=True)

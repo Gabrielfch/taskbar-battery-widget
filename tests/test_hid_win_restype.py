@@ -38,7 +38,10 @@ class FakeHid:
         return self.attr_ret
 
     def HidD_GetPreparsedData(self, h, ref):
-        return 0
+        return 1
+
+    def HidP_GetCaps(self, pp, ref):
+        return hid_win.HIDP_STATUS_SUCCESS
 
     def HidD_FreePreparsedData(self, pp):
         return 1

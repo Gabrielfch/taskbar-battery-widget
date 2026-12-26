@@ -305,3 +305,50 @@ def test_wireless_gives_logitech_its_deadline_and_own_cancel(rig, monkeypatch): 
     real_scan()
     assert seen and before < seen[0] < time.monotonic() + wireless.VENDOR_BUDGET_S
     assert not other[0].is_set()
+
+
+# ---- an incomplete HID probe is retried a few times -------------------------------------------
+
+def _fake_windows(monkeypatch, product_failures):
+    """One USB interface whose product string read fails `product_failures` times."""
+    probes = []
+
+    def attributes(handle, ref):
+        ref._obj.VendorID, ref._obj.ProductID = 0x1532, 0x00A7
+        return 1
+
+    def caps(preparsed, ref):
+        ref._obj.UsagePage = 0xFF00
+        return hid_win.HIDP_STATUS_SUCCESS
+
+    def product(handle, buf, size):
+        probes.append(1)
+        if len(probes) <= product_failures:
+            return 0
+        buf.value = "Mouse"
+        return 1
+
+    fake = SimpleNamespace(HidD_GetAttributes=attributes, HidD_GetPreparsedData=lambda h, ref: 1,
+                           HidP_GetCaps=caps, HidD_FreePreparsedData=lambda pp: 1,
+                           HidD_GetProductString=product)
+    monkeypatch.setattr(hid_win, "_WIN", True)
+    monkeypatch.setattr(hid_win, "_hid", fake, raising=False)
+    monkeypatch.setattr(hid_win, "_k32", SimpleNamespace(CloseHandle=lambda h: 1), raising=False)
+    monkeypatch.setattr(hid_win, "_open_raw", lambda *a: 1)
+    monkeypatch.setattr(hid_win, "_interface_paths", lambda: ["usb#retry"])
+    monkeypatch.setattr(hid_win, "_info_cache", {})
+    monkeypatch.setattr(hid_win, "_probe_tries", {}, raising=False)
+    return probes
+
+
+def test_failed_probe_is_retried_until_it_is_complete(monkeypatch):
+    probes = _fake_windows(monkeypatch, product_failures=1)
+    names = [hid_win.enumerate_hid()[0].product for _ in range(3)]
+    assert names == ["", "Mouse", "Mouse"] and len(probes) == 2
+
+
+def test_device_without_product_string_is_not_probed_forever(monkeypatch):
+    probes = _fake_windows(monkeypatch, product_failures=99)
+    for _ in range(6):
+        assert hid_win.enumerate_hid()[0].usage_page == 0xFF00
+    assert len(probes) == 3
