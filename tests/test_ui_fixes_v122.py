@@ -6,8 +6,9 @@ from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QRect, Qt, QTimer
 from PySide6.QtGui import QColor, QContextMenuEvent, QImage, QRegion
 from PySide6.QtWidgets import QMenu, QWidget
 from test_attach_taskbar import TASKBAR_HWND, env  # noqa: F401 - pytest fixture
+from test_stats_window import make_csv, wait_loaded
 
-from taskbar_battery_widget import custom_icons, icons, overlay
+from taskbar_battery_widget import custom_icons, icons, overlay, stats_window
 from taskbar_battery_widget import device_panel as dp
 from taskbar_battery_widget import widget as w
 from taskbar_battery_widget.colors import battery_color
@@ -178,3 +179,25 @@ def test_row_menus_are_deleted_after_use(qapp, tmp_path, monkeypatch, how):
     finally:
         panel.close()
         panel.deleteLater()
+
+
+# ------------------------------------------------------------------ statistics
+def test_a_closed_statistics_window_drops_the_log_and_reloads_on_reopen(qapp, tmp_path):
+    path = tmp_path / "log.csv"
+    make_csv(path)
+    windows = stats_window.StatsWindows()
+    try:
+        win = windows.open("a", "Mouse", path)
+        wait_loaded(qapp, win)
+        total = len(win._samples)
+        assert total and win.level_chart._series
+        win.close()
+        assert win._samples == [] and win._stats is None
+        assert win.level_chart._series == [] and win.drop_chart._bars == [] and win.charges_chart._bars == []
+        for reopen in (lambda: windows.open("a", "Mouse", path), win.show):
+            win.close()
+            reopen()
+            wait_loaded(qapp, win)
+            assert len(win._samples) == total and win.level_chart._series
+    finally:
+        windows.close_all()

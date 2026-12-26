@@ -561,10 +561,19 @@ class StatsWindow(QWidget):
         if changed:
             self._gen += 1                         # drop a load of the old path still in flight
             self._loading = self._pending = False
-            self._stats, self._samples, self._error = None, [], False
-            self.header_label.setText(tr("stats_loading"))
-            self.header_label.show()
+            self._drop_data()
         self.reload()
+
+    def _drop_data(self) -> None:
+        """Forget the loaded log (samples, figures, chart series) and go back to the loading state."""
+        self._stats, self._samples, self._error = None, [], False
+        self.level_chart.set_data([], [], 0.0, 0.0)
+        self.drop_chart.set_data([])
+        self.charges_chart.set_data([])
+        self.scroll.hide()
+        self.empty_label.hide()
+        self.header_label.setText(tr("stats_loading"))
+        self.header_label.show()
 
     # ------------------------------------------------------------ loading
     def reload(self) -> None:
@@ -671,8 +680,7 @@ class StatsWindow(QWidget):
         self._closed = False
         self._timer.start()
         super().showEvent(event)
-        if (self._stats is not None and not self._loading
-                and time.monotonic() - self._loaded_at > STALE_RELOAD_S):
+        if not self._loading and (self._stats is None or time.monotonic() - self._loaded_at > STALE_RELOAD_S):
             self.reload()
 
     def hideEvent(self, event) -> None:
@@ -685,6 +693,7 @@ class StatsWindow(QWidget):
         self._pending = False
         self.refresh_button.setEnabled(True)
         self._timer.stop()
+        self._drop_data()           # the window is kept for reuse: do not keep the log in memory with it
         super().closeEvent(event)
 
     def keyPressEvent(self, event) -> None:
