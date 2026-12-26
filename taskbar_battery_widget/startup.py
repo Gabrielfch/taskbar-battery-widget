@@ -76,7 +76,7 @@ def sync(want: bool) -> bool:
     try:
         mine = _points_here(registered_command())
         if want and not mine:
-            set_enabled(True)
+            set_enabled(True, clear_disabled=False)     # a new path, not a new decision of the user
         elif not want and mine:
             set_enabled(False)
         # not want and pointing to another copy: leave it alone
@@ -88,7 +88,9 @@ def sync(want: bool) -> bool:
         return False
 
 
-def set_enabled(enabled: bool) -> None:
+def set_enabled(enabled: bool, *, clear_disabled: bool = True) -> None:
+    """Write or delete the Run value. `clear_disabled` (an explicit choice in Settings) also lifts the "off"
+    mark of Task Manager; automatic rewrites must leave it."""
     import winreg
 
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
@@ -104,7 +106,7 @@ def set_enabled(enabled: bool) -> None:
                 winreg.DeleteValue(k, LEGACY_VALUE_NAME)
             except FileNotFoundError:
                 pass
-    if enabled and approved_disabled():
+    if enabled and clear_disabled and approved_disabled():
         # the user turns it on again explicitly: clear the "disabled" flag Windows keeps separately
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, APPROVED_KEY, 0, winreg.KEY_SET_VALUE) as k:
             winreg.SetValueEx(k, VALUE_NAME, 0, winreg.REG_BINARY, APPROVED_ENABLED)
@@ -125,6 +127,6 @@ def migrate_legacy() -> None:
     """If the old-name Run value exists, rewrite it under the new name (old one removed)."""
     try:
         if legacy_enabled():
-            set_enabled(True)
+            set_enabled(True, clear_disabled=False)
     except OSError:
         pass
