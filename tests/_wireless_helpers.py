@@ -62,7 +62,7 @@ def rig(monkeypatch):
     import taskbar_battery_widget.dualsense as ds
     import taskbar_battery_widget.razer as rz
     import taskbar_battery_widget.razer_odessa as od
-    monkeypatch.setattr(hidpp, "scan_logitech", lambda i, cancel=None: calls.append(("hidpp", [])) or [])
+    monkeypatch.setattr(hidpp, "scan_logitech", lambda i, cancel=None, **kw: calls.append(("hidpp", [])) or [])
     monkeypatch.setattr(rz, "scan_razer", lambda i, cancel=None, **kw: calls.append(("razer", [])) or [])
     monkeypatch.setattr(od, "read_odessa", lambda *a, **k: calls.append(("odessa", [])) or [])
     monkeypatch.setattr(ds, "read_dualsense", lambda *a, **k: calls.append(("ds", [])) or [])

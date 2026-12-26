@@ -196,7 +196,7 @@ def _scan(monkeypatch, direct):
     wireless.reset_cache()
     monkeypatch.setattr(wireless, "_hid_enabled", True)
     monkeypatch.setattr(hw, "enumerate_hid", lambda v=None: [info()])
-    monkeypatch.setattr(hp, "scan_logitech", lambda i, cancel=None: [])
+    monkeypatch.setattr(hp, "scan_logitech", lambda i, cancel=None, **kw: [])
     monkeypatch.setattr(rz, "scan_razer", lambda i, cancel=None, **kw: [])
     monkeypatch.setattr(ro, "read_odessa", lambda i, d, cancel=None, **kw: direct)
     try:

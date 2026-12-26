@@ -82,14 +82,14 @@ def test_scan_wireless_combines_sources_and_caches(monkeypatch):
     import taskbar_battery_widget.razer as rz
     infos = [SimpleNamespace(vid=0x046D, pid=0xC539)]
     monkeypatch.setattr(hw, "enumerate_hid", lambda v=None: infos)
-    monkeypatch.setattr(hp, "scan_logitech", lambda i, cancel=None: [dev("logi:c539:01", battery=70)])
+    monkeypatch.setattr(hp, "scan_logitech", lambda i, cancel=None, **kw: [dev("logi:c539:01", battery=70)])
 
     def razer_down(i, cancel=None, **kw):
         raise RuntimeError("razer down")
 
     monkeypatch.setattr(rz, "scan_razer", razer_down)
     assert [d.id for d in real_scan()] == ["logi:c539:01"]
-    monkeypatch.setattr(hp, "scan_logitech", lambda i, cancel=None: [])
+    monkeypatch.setattr(hp, "scan_logitech", lambda i, cancel=None, **kw: [])
     assert [d.battery for d in real_scan()] == [70]       # cached after a miss
     wireless.reset_cache()
 

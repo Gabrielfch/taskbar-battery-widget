@@ -333,7 +333,7 @@ def test_empty_enumeration_after_seen_dongles_is_inconclusive(monkeypatch):
         return state["infos"]
 
     monkeypatch.setattr(hw, "enumerate_hid", enum)
-    monkeypatch.setattr(hp, "scan_logitech", lambda i, cancel=None: [_dev("logi:c539:01", battery=70)])
+    monkeypatch.setattr(hp, "scan_logitech", lambda i, cancel=None, **kw: [_dev("logi:c539:01", battery=70)])
     monkeypatch.setattr(rz, "scan_razer", lambda i, cancel=None, **kw: [])
     assert [d.battery for d in real_scan()] == [70]
     state["infos"], state["n"] = [], 0

@@ -104,7 +104,7 @@ def test_xinput_never_idle_cached(monkeypatch):
     wireless.reset_cache()
     monkeypatch.setattr(wireless, "_beta", True)
     monkeypatch.setattr(hid_win, "enumerate_hid", lambda v=None: [info(0x046D)])
-    monkeypatch.setattr(hidpp, "scan_logitech", lambda i, cancel=None: [])
+    monkeypatch.setattr(hidpp, "scan_logitech", lambda i, cancel=None, **kw: [])
     monkeypatch.setattr(xinput, "_query", lambda i: (2, 2) if i == 0 else None)
     assert [d.id for d in real_scan()] == ["xinput:0"]
     monkeypatch.setattr(xinput, "_query", lambda i: None)
@@ -179,7 +179,7 @@ def test_slow_headset_reader_never_drops_core_logitech(rig, monkeypatch):
     release = threading.Event()
     headsets_started = threading.Event()
 
-    def core(i, cancel=None):
+    def core(i, cancel=None, **kw):
         return [_dev_logi()]
 
     def blocked_headsets(*a, **k):                  # outlives the (shrunk) vendor budget
@@ -207,7 +207,7 @@ def test_hung_headset_reader_does_not_block_next_cycle(rig, monkeypatch):
     release = threading.Event()
     seen = {}
 
-    def core(i, cancel=None):
+    def core(i, cancel=None, **kw):
         return [_dev_logi()]
 
     def hung(infos, deadline, cancel=None, **k):
@@ -234,7 +234,7 @@ def test_headset_cancel_token_is_not_the_core_one(rig, monkeypatch):
     state["infos"] = [info(0x046D, 0xC539), info(0x046D, 0x0A66)]
     tokens = {}
     monkeypatch.setattr(hidpp, "scan_logitech",
-                        lambda i, cancel=None: tokens.__setitem__("core", cancel) or [])
+                        lambda i, cancel=None, **kw: tokens.__setitem__("core", cancel) or [])
     monkeypatch.setattr(logitech_headsets, "read",
                         lambda i, d, cancel=None, **k: tokens.__setitem__("hs", cancel) or [])
     real_scan()
@@ -252,7 +252,7 @@ def test_slow_extra_enumeration_does_not_stop_core_readers(rig, monkeypatch):
         return [i for i in state["infos"] if v is None or i.vid in v]
     monkeypatch.setattr(hid_win, "enumerate_hid", enum)
     monkeypatch.setattr(wireless, "ENUM_BUDGET_S", 0.3)
-    monkeypatch.setattr(hidpp, "scan_logitech", lambda i, cancel=None: [_dev_logi()])
+    monkeypatch.setattr(hidpp, "scan_logitech", lambda i, cancel=None, **kw: [_dev_logi()])
     try:
         out = real_scan()
         assert [d.id for d in out] == ["logi:c539:01"]
@@ -286,7 +286,7 @@ def test_extra_enumeration_failure_does_not_block_core_readers(rig, monkeypatch)
             raise OSError("enumeration failed")
         return [i for i in state["infos"] if v is None or i.vid in v]
     monkeypatch.setattr(hid_win, "enumerate_hid", enum)
-    monkeypatch.setattr(hidpp, "scan_logitech", lambda i, cancel=None: [_dev_logi()])
+    monkeypatch.setattr(hidpp, "scan_logitech", lambda i, cancel=None, **kw: [_dev_logi()])
     assert [d.id for d in real_scan()] == ["logi:c539:01"]
     assert "corsair" not in names(calls)
 
@@ -299,7 +299,7 @@ def test_sources_gate_readers_and_output_by_link(rig, monkeypatch):
     pad_usb = dev("sony:0ce7", "DualSense wired", "gamepad", 70, link="usb")
     monkeypatch.setattr(ds, "read_dualsense",
                         lambda *a, **k: calls.append(("ds", [])) or [pad_bt, pad_usb])
-    monkeypatch.setattr(hidpp, "scan_logitech", lambda i, cancel=None: [_dev_logi()])
+    monkeypatch.setattr(hidpp, "scan_logitech", lambda i, cancel=None, **kw: [_dev_logi()])
     wireless.set_sources(True, True)
     assert sorted(d.id for d in real_scan()) == ["logi:c539:01", "sony:0ce6", "sony:0ce7"]
     wireless.set_sources(False, True)                       # Bluetooth only
@@ -378,7 +378,7 @@ def test_headset_reader_skips_pids_the_generic_scanner_returned(rig, monkeypatch
     state["infos"] = [info(0x046D, 0x0A66)]
     got = {}
     monkeypatch.setattr(hidpp, "scan_logitech",
-                        lambda i, cancel=None: [dev("logi:0a66:ff", "G533", battery=None)])
+                        lambda i, cancel=None, **kw: [dev("logi:0a66:ff", "G533", battery=None)])
     monkeypatch.setattr(logitech_headsets, "read",
                         lambda infos, d, cancel=None, **k: got.__setitem__("n", len(infos)) or [])
     real_scan()

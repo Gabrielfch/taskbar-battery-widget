@@ -520,9 +520,11 @@ def _scan_locked() -> list[Device]:
         from .razer import scan_razer
         return scan_razer(sel, cancel=cancel, deadline=t_end - RETURN_MARGIN_S)
 
+    logi_cancel = threading.Event()         # scan_logitech sets it on a hung group: not the shared one
+
     def logitech(sel):
         from .hidpp import scan_logitech
-        return list(scan_logitech(sel, cancel=cancel) or [])
+        return list(scan_logitech(sel, cancel=logi_cancel, deadline=t_end - RETURN_MARGIN_S) or [])
 
     def dualsense(sel):
         from .dualsense import _transport, read_dualsense
@@ -535,7 +537,7 @@ def _scan_locked() -> list[Device]:
         return read_sony(sel, t_end, cancel, enable_bt_extended=bt_ext, beta=beta) if sel else []
 
     if dongles:
-        add("logitech", None, logitech, infos)
+        add("logitech", None, logitech, infos, logi_cancel)
         add("razer", None, razer, infos)
         add("odessa", None, odessa, infos)
         add("razer-t3", (0x1532,), razer_t3_read, infos)

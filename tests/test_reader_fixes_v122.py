@@ -262,3 +262,46 @@ def test_razer_refuses_requests_outside_the_whitelist():
             razer._send(handle, request)
     assert log == []
     assert razer._send(handle, razer.build_request(0x1F, 0x07, 0x84, 0x02)) and log == ["p"]
+
+
+# ---- a hung Logitech receiver must not lose the healthy ones ----------------------------------
+
+def test_healthy_logitech_groups_return_by_the_callers_deadline(monkeypatch):
+    hidpp._group_inflight.clear()
+    release = threading.Event()
+
+    def scan_group(group, factory, cancel, suffix):
+        if group["pid"] == 1:
+            release.wait(10)
+        return [Device(id=f"logi:{group['pid']:04x}:01", name="Mouse", kind="mouse", battery=70,
+                       connected=True, link="2.4ghz")]
+
+    monkeypatch.setattr(hidpp, "_scan_group", scan_group)
+    monkeypatch.setattr(hidpp, "find_hidpp_groups",
+                        lambda infos: [{"key": p, "vid": 0x046D, "pid": p} for p in (1, 2)])
+    try:
+        start = time.monotonic()
+        out = hidpp.scan_logitech([object()], deadline=start + 0.3)
+        assert [d.id for d in out] == ["logi:0002:01"]
+        assert time.monotonic() - start < 1.0
+    finally:
+        release.set()
+        hidpp._group_inflight.clear()
+
+
+def test_wireless_gives_logitech_its_deadline_and_own_cancel(rig, monkeypatch):  # noqa: F811
+    seen = []
+
+    def scan(infos, cancel=None, deadline=None):
+        seen.append(deadline)
+        cancel.set()                                # as on a hung group
+        return []
+
+    monkeypatch.setattr(hidpp, "scan_logitech", scan)
+    other = []
+    monkeypatch.setattr(razer, "scan_razer",
+                        lambda infos, cancel=None, deadline=None: other.append(cancel) or [])
+    before = time.monotonic()
+    real_scan()
+    assert seen and before < seen[0] < time.monotonic() + wireless.VENDOR_BUDGET_S
+    assert not other[0].is_set()

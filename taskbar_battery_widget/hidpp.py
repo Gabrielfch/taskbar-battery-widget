@@ -609,6 +609,8 @@ def _scan_group(group: dict, handle_factory=None, cancel: threading.Event | None
     receiver = is_receiver(group)
     indexes = range(1, 7) if receiver else (0xFF,)
     t_end = time.monotonic() + GROUP_BUDGET_S
+    if group.get("deadline") is not None:
+        t_end = min(t_end, group["deadline"])
     with Channel(group, handle_factory, deadline=t_end, cancel=cancel) as ch:
         misses = 0
         for idx in indexes:
@@ -748,8 +750,12 @@ def merge_same_unit(devices: list[Device]) -> list[Device]:
     return out
 
 
-def scan_logitech(infos, handle_factory=None, cancel: threading.Event | None = None) -> list[Device]:
-    """Query every HID++ interface in `infos`. Never raises; failing/overrunning groups are skipped."""
+def scan_logitech(infos, handle_factory=None, cancel: threading.Event | None = None,
+                  deadline: float | None = None) -> list[Device]:
+    """Query every HID++ interface in `infos`. Never raises; failing/overrunning groups are skipped.
+
+    `deadline` (absolute, monotonic): the healthy groups are returned by then, hung ones are dropped.
+    """
     global _absorbed_ids
     groups = find_hidpp_groups(infos)
     if not groups:
@@ -761,6 +767,8 @@ def scan_logitech(infos, handle_factory=None, cancel: threading.Event | None = N
         counts[(g["vid"], g["pid"])] = counts.get((g["vid"], g["pid"]), 0) + 1
 
     def make(g):
+        if deadline is not None:                    # the group stops a moment before the wait ends
+            g["deadline"] = deadline - 0.05
         suffix = f":{_path_hash(g)}" if counts[(g["vid"], g["pid"])] > 1 else ""
 
         def one():
@@ -781,6 +789,8 @@ def scan_logitech(infos, handle_factory=None, cancel: threading.Event | None = N
 
     calls = [c for c in (make(g) for g in groups) if c is not None]
     t_end = time.monotonic() + GROUP_BUDGET_S + 0.5
+    if deadline is not None:
+        t_end = min(t_end, deadline)
     out: list[Device] = []
     for call in calls:
         if call.wait(t_end - time.monotonic()):
