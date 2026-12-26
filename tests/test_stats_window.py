@@ -216,3 +216,13 @@ def test_windows_reused_and_escape(qapp, tmp_path):
     assert w3 is w1 and w3.isVisible()
     mgr.close_all()
     assert not w1.isVisible()
+
+
+def test_charge_bars_use_the_singular_unit_for_one(qapp):
+    import datetime as dt
+    from taskbar_battery_widget import stats_window
+    chart = stats_window._BarChart("Charges", "charges", "green", unit_one="charge")
+    chart.resize(300, 120)
+    chart.set_data([(dt.date(2026, 1, 1), 1), (dt.date(2026, 1, 2), 2)])
+    chart.grab()
+    assert [text.split(": ")[1] for _, text in chart._hits] == ["1 charge", "2 charges"]

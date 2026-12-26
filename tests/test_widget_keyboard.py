@@ -6,7 +6,6 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 import pytest
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeyEvent
-from PySide6.QtWidgets import QMenu
 
 from taskbar_battery_widget import widget as w
 from taskbar_battery_widget import win_window
@@ -96,7 +95,7 @@ def test_focus_clamped_when_pills_shrink(qapp):
     wd.hide()
 
 
-# ---- foreground-menu helper ------------------------------------------------------------
+# ---- foreground helpers ----------------------------------------------------------------
 class FakeU32:
     def __init__(self):
         self.calls = []
@@ -106,23 +105,6 @@ class FakeU32:
 
     def PostMessageW(self, h, msg, wp, lp):
         self.calls.append(("post", h.value, msg, wp, lp))
-
-
-@pytest.mark.skipif(not w.sys.platform == "win32", reason="win32 only")
-def test_popup_menu_foreground_sets_foreground_then_posts_wm_null(qapp, monkeypatch):
-    fake = FakeU32()
-    monkeypatch.setattr(win_window, "_u32", fake)
-    menu = QMenu()
-    menu.addAction("x")
-    win_window.popup_menu_foreground(menu, qapp.primaryScreen().geometry().center(), owner_hwnd=1234)
-    mh = int(menu.winId())
-    assert fake.calls[0] == ("fg", mh)
-    menu.hide()
-    assert ("post", 1234, 0, 0, 0) in fake.calls
-    n = len(fake.calls)
-    menu.popup(qapp.primaryScreen().geometry().center())
-    menu.hide()
-    assert len(fake.calls) == n                 # the one-shot hook was disconnected
 
 
 @pytest.mark.skipif(not w.sys.platform == "win32", reason="win32 only")

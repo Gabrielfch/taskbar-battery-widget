@@ -92,29 +92,6 @@ def _post_null(hwnd: int) -> None:
     _u32.PostMessageW(wt.HWND(hwnd), WM_NULL, 0, 0)
 
 
-def popup_menu_foreground(menu, pos, owner_hwnd: int = 0) -> None:
-    """Show `menu` at `pos` from a non-activating window so it dismisses on any outside click.
-
-    The menu's window is made foreground right after it appears; when it hides, WM_NULL is posted to the
-    owner window (or the menu's own window when no owner is given).
-    """
-    menu.popup(pos)
-    try:
-        mh = int(menu.winId())
-        _foreground(mh)
-        target = owner_hwnd or mh
-
-        def _closed() -> None:
-            try:
-                menu.aboutToHide.disconnect(_closed)
-            except (RuntimeError, TypeError):
-                pass
-            _post_null(target)
-        menu.aboutToHide.connect(_closed)
-    except Exception:
-        pass
-
-
 def _assert_topmost(hwnd: int) -> None:
     if sys.platform != "win32":
         return

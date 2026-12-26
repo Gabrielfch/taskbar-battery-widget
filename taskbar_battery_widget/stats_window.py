@@ -325,9 +325,10 @@ class _LevelChart(_Chart):
 
 
 class _BarChart(_Chart):
-    def __init__(self, title: str, unit: str, color_name: str, parent=None):
+    def __init__(self, title: str, unit: str, color_name: str, parent=None, unit_one: str = ""):
         super().__init__(title, parent)
         self._unit = unit
+        self._unit_one = unit_one or unit       # the unit after a 1 ("1 charge")
         self._color_name = color_name
         self._bars: list[tuple[_dt.date, float]] = []
 
@@ -367,7 +368,7 @@ class _BarChart(_Chart):
                 if v > 0:
                     p.fillRect(rect, color)
                 self._hits.append((QRectF(cx - slot / 2, plot.top(), slot, plot.height()),
-                                   f"{format_day(day, year=year)}: {v:g} {self._unit}"))
+                                   f"{format_day(day, year=year)}: {v:g} {self._unit_one if v == 1 else self._unit}"))
                 if i % label_every == 0:
                     p.setPen(text)
                     left = min(max(0.0, cx - lw / 2), max(0.0, self.width() - lw))
@@ -518,7 +519,8 @@ class StatsWindow(QWidget):
 
         self.level_chart = _LevelChart()
         self.drop_chart = _BarChart(tr("stats_chart_drop"), "%", "amber")
-        self.charges_chart = _BarChart(tr("stats_chart_charges"), tr("stats_unit_charges"), "green")
+        self.charges_chart = _BarChart(tr("stats_chart_charges"), tr("stats_unit_charges"), "green",
+                                       unit_one=tr("stats_unit_charge_one"))
         cl.addWidget(self.level_chart, 3)
         cl.addWidget(self.drop_chart, 2)
         cl.addWidget(self.charges_chart, 2)
