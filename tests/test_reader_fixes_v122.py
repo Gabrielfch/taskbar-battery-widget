@@ -130,6 +130,19 @@ def test_dongles_off_stops_the_compx_listener(monkeypatch, bluetooth):
         compx.stop_all()
 
 
+def test_a_cycle_with_both_sources_off_still_reaches_the_readers(qapp, monkeypatch):
+    import asyncio
+
+    from taskbar_battery_widget.monitor import DeviceMonitor
+    calls = []
+    monkeypatch.setattr(wireless, "set_sources", lambda *a: calls.append(a))
+    m = DeviceMonitor(use_watchers=False, cfg={"wireless_enabled": False, "bluetooth_enabled": False,
+                                               "beta_readers": False},
+                      wireless_scan=lambda: pytest.fail("no scan with every source off"))
+    asyncio.run(m._cycle())
+    assert calls == [(False, False)]
+
+
 # ---- Bluetooth duplicates of Sony controllers -------------------------------------------------
 
 def _pad(id_, name, battery=50, link="bluetooth", connected=True):

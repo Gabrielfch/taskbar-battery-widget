@@ -54,8 +54,15 @@ Remove-Item Env:TBW_ONEFILE -ErrorAction SilentlyContinue
 Run $py ($pi + @('--distpath', 'packaging\build\dist', '--workpath', 'packaging\build\work', $spec))
 
 if ($Smoke) {
+    $app = Join-Path $root 'packaging\build\dist\TaskbarBatteryWidget'
+    # Loaded later than `--json` gets to: a missing one would only fail once the window is created or scanned.
+    $names = @(Get-ChildItem -LiteralPath $app -Recurse -File | ForEach-Object { $_.Name })
+    foreach ($n in 'qwindows.dll', 'QtWidgets.pyd', 'QtSvg.pyd', 'qgif.dll', 'qwebp.dll') {
+        if ($names -notcontains $n) { throw "Smoke test: $n is missing from the package" }
+    }
+    if (-not ($names -like '_winrt*.pyd')) { throw 'Smoke test: the WinRT modules are missing from the package' }
     # `--json` imports the app, reads no device, shows no window and exits with 2 when no instance is running.
-    $exe = Join-Path $root 'packaging\build\dist\TaskbarBatteryWidget\TaskbarBatteryWidget.exe'
+    $exe = Join-Path $app 'TaskbarBatteryWidget.exe'
     $p = Start-Process -FilePath $exe -ArgumentList '--json' -PassThru -WindowStyle Hidden
     if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'Smoke test: the packaged app did not exit in 60 s' }
     if ($p.ExitCode -notin 0, 2) { throw "Smoke test: the packaged app exited with $($p.ExitCode)" }

@@ -167,6 +167,29 @@ def test_unreadable_config_is_not_overwritten(tmp_path, monkeypatch):
     assert again.get("notifications_enabled") is False and again.get("stack_devices") is True
 
 
+def test_recovered_config_keeps_the_stored_entries(tmp_path, monkeypatch):
+    path = tmp_path / "config.json"
+    old, new = visibility_key("bt:old"), visibility_key("bt:new")
+    stored = Config(path)
+    stored.set("device_aliases", {old: "Old"})
+    stored.set("hidden_devices", [old])
+    failures = [10_000]
+    _locked(monkeypatch, path, failures)
+    cfg = Config(path)
+    cleaned = []
+    monkeypatch.setattr(ci, "cleanup_unused", cleaned.append)
+    ci.cleanup_for(cfg)
+    assert cfg.unreadable and cleaned == []         # its images are not known: delete none
+    cfg.set("device_aliases", {new: "New"})         # built on the defaults: the stored alias is not in it
+    failures[0] = 0
+    cfg.set("hidden_devices", [new])
+    again = Config(path)
+    assert again.get("device_aliases") == {old: "Old", new: "New"}
+    assert again.get("hidden_devices") == [new, old]
+    ci.cleanup_for(cfg)
+    assert len(cleaned) == 1
+
+
 def test_save_error_is_logged_once_without_paths(tmp_path, monkeypatch, caplog):
     cfg = Config(tmp_path / "config.json")
 

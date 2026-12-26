@@ -407,7 +407,14 @@ class Config:
         self._data = {k: _copy(v) for k, v in DEFAULTS.items()}
         if raw is not None:
             self._apply(raw)
-        self._data.update(mine)
+        for key, value in mine.items():
+            # a list / dict changed meanwhile was built on the defaults: add its entries to the stored ones
+            merged = value
+            if isinstance(value, dict):
+                merged = {**self._data[key], **value}
+            elif isinstance(value, list):
+                merged = value + [x for x in self._data[key] if x not in value]
+            self._data[key] = merged if _valid(key, merged) else value
         return True
 
     def _apply(self, raw: dict):

@@ -321,8 +321,7 @@ class TrayController(QObject):
                 with app_dialog_guard():
                     QMessageBox.warning(None, tr("custom_icons_title"), tr("icon_err_unreadable"))
             self._appearance_changed()
-        custom_icons.cleanup_unused(set(self._cfg.get("custom_icons_kind").values())
-                                    | set(self._cfg.get("custom_icons_device").values()))
+        custom_icons.cleanup_for(self._cfg)
 
     def _on_icon_change(self, key: str) -> None:
         """Panel asked to give one device its own image (alias editor): pick, import, save, redraw."""
@@ -360,8 +359,7 @@ class TrayController(QObject):
             with app_dialog_guard():
                 QMessageBox.warning(self._panel, tr("custom_icons_title"), tr("icon_err_unreadable"))
         self._appearance_changed()
-        custom_icons.cleanup_unused(set(self._cfg.get("custom_icons_kind").values())
-                                    | set(self._cfg.get("custom_icons_device").values()))
+        custom_icons.cleanup_for(self._cfg)
 
     def set_detail_files_fn(self, fn) -> None:
         """`fn(visibility key) -> bool`, set by the app: does the device have a detailed log on disk."""
@@ -403,8 +401,7 @@ class TrayController(QObject):
                     cfg.set("detail_log_enabled", False)
         except ValueError:
             log.exception("could not clean the settings of a forgotten device")
-        custom_icons.cleanup_unused(set(cfg.get("custom_icons_kind").values())
-                                    | set(cfg.get("custom_icons_device").values()))
+        custom_icons.cleanup_for(cfg)
         visibility.add_forgotten(cfg, key)      # a paired Bluetooth device is listed again by the next scan
         self.device_forgotten.emit(key, bool(delete_log))       # history first: the refresh below must not re-add it
         self._appearance_changed()

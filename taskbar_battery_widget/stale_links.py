@@ -45,8 +45,7 @@ def _drop_from_list(cfg, setting: str, old: str) -> None:
 
 def _cleanup_icons(cfg) -> None:
     from . import custom_icons
-    custom_icons.cleanup_unused(set(cfg.get("custom_icons_kind").values())
-                                | set(cfg.get("custom_icons_device").values()))
+    custom_icons.cleanup_for(cfg)
 
 
 def drop_stale_wired(history, cfg, absorbed: dict, devices) -> list[str]:

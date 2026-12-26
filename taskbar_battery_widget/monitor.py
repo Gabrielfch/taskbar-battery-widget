@@ -353,6 +353,7 @@ class DeviceMonitor(QObject):
         if published:
             self._publish(first)
         if not (self._wireless_enabled() or self._bluetooth_enabled()):
+            await self._scan_wireless()         # scans nothing: tells the readers that both sources are off
             return
         previous = self._last_wireless
         extra = await self._scan_wireless()

@@ -863,6 +863,14 @@ def draw_custom_icon(painter: QPainter, rect, filename: str, opacity: float = 1.
         return False
 
 
+def cleanup_for(cfg) -> None:
+    """cleanup_unused with the images the settings use. Does nothing while the settings file could not be read:
+    the images it refers to would look unused."""
+    if getattr(cfg, "unreadable", False):
+        return
+    cleanup_unused(set(cfg.get("custom_icons_kind").values()) | set(cfg.get("custom_icons_device").values()))
+
+
 def cleanup_unused(used: set[str]) -> None:
     """Delete our own image files not in `used`, plus stale ``*.tmp`` leftovers; nothing else."""
     try:
