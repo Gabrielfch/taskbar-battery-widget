@@ -352,3 +352,37 @@ def test_device_without_product_string_is_not_probed_forever(monkeypatch):
     for _ in range(6):
         assert hid_win.enumerate_hid()[0].usage_page == 0xFF00
     assert len(probes) == 3
+
+
+# ---- HyperX: an impossible voltage is not 0 % -------------------------------------------------
+
+@pytest.mark.parametrize("mv", [0, 2999, 5001, 0xFFFF])
+def test_hyperx_impossible_voltage_is_no_reading(monkeypatch, mv):
+    install_clock(monkeypatch, hyperx)
+
+    class Dongle:
+        sent = False
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def drain(self):
+            pass
+
+        def write(self, data, timeout_ms=0):
+            return True
+
+        def read(self, timeout_ms=0):
+            if self.sent:
+                hyperx.time.sleep(timeout_ms / 1000)
+                return None
+            self.sent = True
+            return bytes([0x21, 0xFF, 0x05, mv >> 8, mv & 0xFF]) + bytes(15)
+
+    info = _hid(0x0951, 0x16C4, "hx", in_len=20, out_len=20, page=0xFF53, usage=0x0303)
+    [d] = hyperx.read_hyperx([info], hyperx.time.monotonic() + 1, handle_factory=lambda p, **kw: Dongle())
+    assert d.battery is None and not d.charging
+    assert hyperx.voltage_to_percent(mv) is None

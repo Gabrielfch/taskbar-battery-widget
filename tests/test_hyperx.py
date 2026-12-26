@@ -74,7 +74,7 @@ def test_curve_monotone_clamped():
     vals = [hx.voltage_to_percent(mv) for mv in range(3000, 4200, 5)]
     assert vals == sorted(vals)
     assert min(vals) == 0 and max(vals) == 100
-    assert hx.voltage_to_percent(0) == 0 and hx.voltage_to_percent(9999) == 100
+    assert hx.voltage_to_percent(0) is None and hx.voltage_to_percent(9999) is None
     assert 30 <= hx.voltage_to_percent(3799) <= 70
 
 
