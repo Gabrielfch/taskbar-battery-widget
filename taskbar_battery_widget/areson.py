@@ -205,6 +205,12 @@ def _pairs(mine):
 
 
 _merge_logged = False
+_absorbed_ids: frozenset[str] = frozenset()     # cable entries merged into the dongle one by the latest read
+
+
+def take_absorbed_ids() -> frozenset[str]:
+    """Ids of cable entries merged into the dongle entry by the latest `read`."""
+    return _absorbed_ids
 
 
 def _merge_dongle_and_cable(out: list[Device]) -> list[Device]:
@@ -215,7 +221,7 @@ def _merge_dongle_and_cable(out: list[Device]) -> list[Device]:
     The dongle entry keeps its id / name (alias, icon and history); the level comes from the cable
     reading (direct from the mouse), and it is charging if either path says so.
     """
-    global _merge_logged
+    global _merge_logged, _absorbed_ids
     dongle = [d for d in out if d.id.startswith(f"areson:{DONGLE_PID:04x}")]
     cable = [d for d in out if d.id.startswith(f"areson:{CABLE_PID:04x}")]
     if len(dongle) != 1 or len(cable) != 1:
@@ -223,6 +229,7 @@ def _merge_dongle_and_cable(out: list[Device]) -> list[Device]:
     d, c = dongle[0], cable[0]
     d.battery = c.battery if c.battery is not None else d.battery
     d.charging = bool(d.charging or c.charging)
+    _absorbed_ids = frozenset({c.id})
     if not _merge_logged:
         _merge_logged = True
         log.info("areson: dongle and cable report the same mouse, shown as one entry")
@@ -232,6 +239,8 @@ def _merge_dongle_and_cable(out: list[Device]) -> list[Device]:
 def read(infos, deadline: float, cancel: threading.Event | None = None,
          handle_factory=None) -> list[Device]:
     """Read every Areson receiver in ``infos`` (beta). Never raises."""
+    global _absorbed_ids
+    _absorbed_ids = frozenset()
     try:
         if handle_factory is None:
             from .hid_win import HidHandle

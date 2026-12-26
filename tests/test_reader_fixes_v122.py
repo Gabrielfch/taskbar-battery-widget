@@ -386,3 +386,32 @@ def test_hyperx_impossible_voltage_is_no_reading(monkeypatch, mv):
     [d] = hyperx.read_hyperx([info], hyperx.time.monotonic() + 1, handle_factory=lambda p, **kw: Dongle())
     assert d.battery is None and not d.charging
     assert hyperx.voltage_to_percent(mv) is None
+
+
+# ---- beta readers: merged cable entry and cable-only Razer headset ----------------------------
+
+def test_areson_merged_cable_entry_does_not_linger_in_the_cache(rig, monkeypatch):  # noqa: F811
+    from taskbar_battery_widget import areson
+    state, _calls = rig
+    state["infos"] = [_hid(0x25A7, 0xFA07, "dongle"), _hid(0x25A7, 0xFA08, "cable")]
+    ids = [["areson:fa08"], ["areson:fa07", "areson:fa08"]]
+
+    def read(infos, deadline, cancel=None):
+        found = [Device(id=i, name="Mouse", kind="mouse", battery=60, connected=True, link="2.4ghz")
+                 for i in ids.pop(0)]
+        areson._absorbed_ids = frozenset()
+        return areson._merge_dongle_and_cable(found)
+
+    monkeypatch.setattr(areson, "read", read)
+    monkeypatch.setattr(areson, "_absorbed_ids", frozenset(), raising=False)
+    assert [d.id for d in real_scan()] == ["areson:fa08"]           # dongle asleep: cable only
+    assert [d.id for d in real_scan()] == ["areson:fa07"]           # both answer: one entry
+
+
+def test_cable_only_razer_headset_survives_a_missed_read():
+    cache = {}
+    d = Device(id="razert3:0a5b", name="Razer BlackShark V3 X Xbox", kind="headset", battery=80,
+               connected=True, link="usb")
+    wireless.apply_cache(cache, [d], {"1532:0a54"}, 100.0)
+    assert [x.battery for x in wireless.apply_cache(cache, [], {"1532:0a54"}, 110.0)] == [80]
+    assert wireless.apply_cache(cache, [], set(), 120.0) == []

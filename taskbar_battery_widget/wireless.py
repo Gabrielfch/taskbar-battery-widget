@@ -30,6 +30,8 @@ EXTRA_VENDOR_IDS = (            # enumerated by their own guarded call: never de
 VENDOR_IDS = CORE_VENDOR_IDS + EXTRA_VENDOR_IDS
 # Sony PULSE 3D / INZONE Buds push reports only on change: their last value must outlive the grace
 PUSH_ONLY_IDS = frozenset({"sony:0d5e", "sony:0ec2"})
+# ids that stay the same when the device is read over its cable: that PID also keeps the entry alive
+_CABLE_KEYS = {"razert3:0a5b": "1532:0a54"}
 ENUM_BUDGET_S = 1.2         # HID enumeration (synchronous HidD_* calls) must finish within this
 ENUM_RETRY_BUDGET_S = 0.5   # the "dongles vanished?" re-enumeration is capped lower than the first
 VENDOR_BUDGET_S = 2.6       # Logitech / Razer scans run in parallel under this budget
@@ -234,7 +236,8 @@ def apply_cache(cache: dict, fresh: list[Device], present: set[str], now: float,
         dev, ts = cache[dev_id]
         age = now - ts
         key = dongle_key(dev_id)
-        if key is None or key not in present or (age > keep and dev_id not in PUSH_ONLY_IDS):
+        gone = key not in present and _CABLE_KEYS.get(dev_id) not in present
+        if key is None or gone or (age > keep and dev_id not in PUSH_ONLY_IDS):
             del cache[dev_id]
             continue
         dev = copy.copy(dev)
@@ -600,6 +603,10 @@ def _scan_locked() -> list[Device]:
         if "logitech" in named:                 # a USB entry merged into its receiver entry must not
             from .hidpp import take_absorbed_ids    # linger as an idle ghost from the cache
             for gone in take_absorbed_ids():
+                _cache.pop(gone, None)
+        if "areson" in named:                   # same for a cable entry merged into its dongle entry
+            from .areson import take_absorbed_ids as take_areson_ids
+            for gone in take_areson_ids():
                 _cache.pop(gone, None)
         out = apply_cache(_cache, fresh, present, time.monotonic(), grace=_idle_grace_s)
     return _filter_links(dedupe_logitech(out))
