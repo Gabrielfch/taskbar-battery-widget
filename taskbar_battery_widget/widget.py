@@ -813,6 +813,7 @@ class TaskbarWidget(QWidget):
         choice = choice if isinstance(choice, str) and choice else "primary"
         sinfo = resolve_screen(choice, [p[0] for p in pairs])   # missing monitor -> primary (config untouched)
         if sinfo is None or not self._pills:
+            self._detach()      # otherwise the taskbar child keeps showing the last frame
             self._set_visible(False)
             return
         qscreen = next(q for i, q in pairs if i is sinfo)
