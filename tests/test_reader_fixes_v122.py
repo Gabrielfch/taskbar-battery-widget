@@ -172,3 +172,81 @@ def test_cabled_pad_still_merges_with_its_disconnected_bluetooth_entry():
     bt = _pad("bt:1", "Wireless Controller", battery=None, connected=False)
     usb = _pad("sony:05c4", "Wireless Controller", link="usb")
     assert [d.id for d in wireless.merge_devices([bt], [usb])] == ["sony:05c4"]
+
+
+# ---- Razer: silent collections, deadline and cancel ------------------------------------------
+
+class _Razer:
+    def __init__(self, path, answers, log, on_get=None):
+        self.path, self.answers, self.log, self.on_get, self.last = path, answers, log, on_get, b""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        pass
+
+    def set_feature(self, data):
+        self.log.append(self.path)
+        self.last = bytes(data)
+        return True
+
+    def get_feature(self, rid, n):
+        if self.on_get:
+            self.on_get()
+        if not self.answers:
+            return None
+        pkt = bytearray(90)
+        pkt[0], pkt[1], pkt[5], pkt[6], pkt[7], pkt[9] = 2, self.last[2], 2, 7, self.last[8], 0x80
+        pkt[88] = razer.crc(bytes(pkt))
+        return b"\x00" + bytes(pkt)
+
+
+def _mice(*paths):
+    return [_hid(0x1532, 0x00A7, p, page=0xFF00, usage=2, feat_len=91) for p in paths]
+
+
+@pytest.fixture
+def razer_clock(monkeypatch):
+    for name in ("_answered", "_silent"):
+        getattr(razer, name, set()).clear()
+    yield install_clock(monkeypatch, razer)
+    for name in ("_answered", "_silent"):
+        getattr(razer, name, set()).clear()
+
+
+def test_razer_mouse_behind_silent_collections_is_reached(razer_clock):
+    log = []
+
+    def factory(path):
+        return _Razer(path, path == "z", log)
+
+    infos = _mice("a", "b", "c", "d", "z")
+    assert razer.scan_razer(infos, factory) == []                      # the silent ones use up the budget
+    assert [d.battery for d in razer.scan_razer(infos, factory)] == [50]
+    log.clear()
+    razer.scan_razer(infos, factory)
+    assert set(log) == {"z"}                                           # the one that replied goes first
+    razer.scan_razer(_mice("a"), factory)
+    assert not razer._answered and set(razer._silent) == {"a"}         # vanished paths are forgotten
+
+
+def test_razer_returns_by_the_callers_deadline(razer_clock):
+    start = razer_clock.monotonic()
+    razer.scan_razer(_mice("a", "b", "c", "d"), lambda p: _Razer(p, False, []), deadline=start + 0.5)
+    assert razer_clock.monotonic() - start < 0.75
+
+
+def test_razer_cancel_is_checked_before_every_write(razer_clock):
+    cancel, log = threading.Event(), []
+    razer.scan_razer(_mice("a"), lambda p: _Razer(p, False, log, on_get=cancel.set), cancel)
+    assert len(log) == 1
+
+
+def test_wireless_passes_its_deadline_to_razer(rig, monkeypatch):  # noqa: F811
+    seen = []
+    monkeypatch.setattr(razer, "scan_razer",
+                        lambda infos, cancel=None, deadline=None: seen.append(deadline) or [])
+    before = time.monotonic()
+    real_scan()
+    assert seen and before < seen[0] <= time.monotonic() + wireless.VENDOR_BUDGET_S

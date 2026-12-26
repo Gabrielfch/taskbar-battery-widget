@@ -160,10 +160,13 @@ def link_for(name: str) -> str:
     return "usb"
 
 
-def _query(handle, transaction_id: int, cmd_id: int, deadline: float | None = None) -> Response | None:
+def _query(handle, transaction_id: int, cmd_id: int, deadline: float | None = None,
+           cancel: threading.Event | None = None) -> Response | None:
     req = build_request(transaction_id, CLASS_POWER, cmd_id, 0x02)
     for _ in range(RETRIES):
         if deadline is not None and time.monotonic() >= deadline:
+            return None
+        if cancel is not None and cancel.is_set():
             return None
         if not handle.set_feature(req):
             return None
@@ -180,15 +183,17 @@ def read_battery(handle, deadline: float | None = None) -> tuple[int, bool] | No
     return _read_battery_with(handle, TRANSACTION_IDS, deadline)
 
 
-def _read_battery_with(handle, tids: tuple[int, ...], deadline: float | None) -> tuple[int, bool] | None:
+def _read_battery_with(handle, tids: tuple[int, ...], deadline: float | None,
+                       cancel: threading.Event | None = None) -> tuple[int, bool] | None:
+    """Try the transaction ids in order; -> (percent, charging) or None."""
     for tid in tids:
-        resp = _query(handle, tid, CMD_GET_BATTERY, deadline)
+        resp = _query(handle, tid, CMD_GET_BATTERY, deadline, cancel)
         if resp is None:
             continue
         pct = battery_percent(resp.args)
         if pct is None:
             continue
-        chg = _query(handle, tid, CMD_GET_CHARGING, deadline)
+        chg = _query(handle, tid, CMD_GET_CHARGING, deadline, cancel)
         return pct, bool(chg and is_charging(chg.args))
     return None
 
@@ -229,8 +234,16 @@ def _supports_feature_report(info) -> bool:
     return _is_vendor(info) or (info.usage_page == GENERIC_DESKTOP and info.usage in GENERIC_USAGES)
 
 
-def scan_razer(infos, handle_factory=None, cancel: threading.Event | None = None) -> list[Device]:
-    """Query vendor-page Razer collections that expose the 90-byte feature report. Never raises."""
+_answered: set[str] = set()     # collection paths that have replied: probed first
+_silent: dict[str, int] = {}    # path -> probes without a reply: the least tried go first
+
+
+def scan_razer(infos, handle_factory=None, cancel: threading.Event | None = None,
+               deadline: float | None = None) -> list[Device]:
+    """Query vendor-page Razer collections that expose the 90-byte feature report. Never raises.
+
+    Returns by `deadline` (absolute, monotonic) or after SCAN_BUDGET_S, whichever comes first.
+    """
     if handle_factory is None:
         from .hid_win import HidHandle
 
@@ -240,10 +253,20 @@ def scan_razer(infos, handle_factory=None, cancel: threading.Event | None = None
             return HidHandle(path, feature_only=True)
     out: list[Device] = []
     seen: set[int] = set()
-    deadline = time.monotonic() + SCAN_BUDGET_S
+    t_end = time.monotonic() + SCAN_BUDGET_S
+    if deadline is not None:
+        t_end = min(t_end, deadline)
+    deadline = t_end
     razer = [x for x in infos if x.vid == RAZER_VID]
-    # vendor collections first (classic devices), then the generic mouse/keyboard collections
-    for i in sorted(razer, key=lambda x: (not _is_vendor(x), x.path)):
+    paths = {x.path for x in razer}
+    _answered.intersection_update(paths)
+    for gone in [p for p in _silent if p not in paths]:
+        del _silent[gone]
+    # Some collections accept the request and never reply, using up the budget: the ones that replied
+    # before go first, then the least tried. Among equals: vendor collections (classic devices), then
+    # the generic mouse/keyboard collections.
+    for i in sorted(razer, key=lambda x: (x.path not in _answered, _silent.get(x.path, 0),
+                                          not _is_vendor(x), x.path)):
         if cancel is not None and cancel.is_set() or time.monotonic() >= deadline:
             break
         if NO_BATTERY_PIDS[0] <= i.pid <= NO_BATTERY_PIDS[1]:     # mouse mats (Firefly, Goliathus...)
@@ -256,12 +279,17 @@ def scan_razer(infos, handle_factory=None, cancel: threading.Event | None = None
             continue
         try:
             with handle_factory(i.path) as h:
-                res = _read_battery_with(h, _txn_order(i.pid), deadline)
+                res = _read_battery_with(h, _txn_order(i.pid), deadline, cancel)
         except Exception:
             log.debug("razer probe failed for %04x", i.pid, exc_info=True)
-            continue
+            res = None
         if res is None:
+            # a probe cut short by the deadline or a cancel says nothing about the collection
+            if time.monotonic() < deadline and not (cancel is not None and cancel.is_set()):
+                _silent[i.path] = _silent.get(i.path, 0) + 1
             continue
+        _answered.add(i.path)
+        _silent.pop(i.path, None)
         seen.add(i.pid)
         known = KNOWN_DEVICES.get(i.pid)
         product_name = sanitize_name(i.product)

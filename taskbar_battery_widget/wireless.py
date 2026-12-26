@@ -44,6 +44,7 @@ _scan_gate = threading.Lock()           # serialises scans; a busy gate means "u
 _last_present: set[str] = set()         # dongles seen by the last conclusive enumeration
 _last_present_ts = 0.0
 _inflight: dict[str, GuardedCall] = {}  # name -> possibly hung call; never start a second one
+RETURN_MARGIN_S = 0.15      # Logitech / Razer must return this early, or the whole result is dropped
 _dualsense_bt_extended = True           # allow the one-off feature read enabling BT battery reports
 _hid_enabled = True                     # "2.4 GHz and USB" source: dongle and wired readers
 _bluetooth = True                       # Bluetooth source: gates the BT-transport readers' output
@@ -517,7 +518,7 @@ def _scan_locked() -> list[Device]:
 
     def razer(sel):
         from .razer import scan_razer
-        return scan_razer(sel, cancel=cancel)
+        return scan_razer(sel, cancel=cancel, deadline=t_end - RETURN_MARGIN_S)
 
     def logitech(sel):
         from .hidpp import scan_logitech

@@ -84,7 +84,7 @@ def test_scan_wireless_combines_sources_and_caches(monkeypatch):
     monkeypatch.setattr(hw, "enumerate_hid", lambda v=None: infos)
     monkeypatch.setattr(hp, "scan_logitech", lambda i, cancel=None: [dev("logi:c539:01", battery=70)])
 
-    def razer_down(i, cancel=None):
+    def razer_down(i, cancel=None, **kw):
         raise RuntimeError("razer down")
 
     monkeypatch.setattr(rz, "scan_razer", razer_down)
