@@ -2,16 +2,8 @@ import os
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
-import pytest
-from PySide6.QtWidgets import QApplication
-
 from taskbar_battery_widget import widget as w
 from taskbar_battery_widget.models import Device
-
-
-@pytest.fixture(scope="module")
-def qapp():
-    return QApplication.instance() or QApplication([])
 
 
 class FakeCfg:

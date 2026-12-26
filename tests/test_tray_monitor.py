@@ -229,17 +229,23 @@ def test_monitor_bt_scan_error_reuses_last_and_publishes_wireless(qapp, fake_sca
         m.stop()
 
 
-def test_monitor_skips_first_publish_when_unchanged(qapp, fake_scan):
+def test_monitor_skips_first_publish_when_unchanged(qapp, fake_scan, monkeypatch):
     m = mon.DeviceMonitor(use_watchers=False, wireless_scan=lambda: [])
-    got = []
+    got, cycles = [], []
+    cycle = m._cycle
+
+    async def counted():
+        await cycle()
+        cycles.append(1)
+
+    monkeypatch.setattr(m, "_cycle", counted)
     m.devices_changed.connect(got.append)
     m.start()
     try:
-        assert pump(qapp, lambda: len(got) >= 1)
+        assert pump(qapp, lambda: cycles and got)
         n = len(got)
         m.refresh()
-        time.sleep(0.5)
-        qapp.processEvents()
+        assert pump(qapp, lambda: len(cycles) >= 2)     # the second cycle ran to its end
         assert len(got) == n
     finally:
         m.stop()

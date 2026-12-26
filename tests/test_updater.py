@@ -185,6 +185,13 @@ def test_fetch_latest_errors():
                                                                    url="https://api.github.com/x")}))
 
 
+def test_fetch_latest_rejects_an_oversized_answer():
+    body = json.dumps(api()).encode().ljust(updater.MAX_API_BYTES + 1)      # valid JSON, just too big
+    op = FakeOpener({updater.API_URL: FakeResp(body, url="https://api.github.com/x")})
+    with pytest.raises(updater.UpdateError):
+        updater.fetch_latest(op)
+
+
 def test_check_only_returns_newer():
     def op(tag):
         return FakeOpener({updater.API_URL: FakeResp(json.dumps(api(tag=tag)).encode(),

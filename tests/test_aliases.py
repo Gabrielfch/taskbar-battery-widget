@@ -11,17 +11,12 @@ from taskbar_battery_widget.alerts import AlertManager
 from taskbar_battery_widget.aliases import apply_aliases, set_alias
 from taskbar_battery_widget.config import Config
 from taskbar_battery_widget.detail_log import DetailLogger
-from taskbar_battery_widget.i18n import set_language
 from taskbar_battery_widget.icons import pencil_icon
 from taskbar_battery_widget.models import Device, visibility_key
 from taskbar_battery_widget.panel_model import build_panel_model
 from taskbar_battery_widget.tray import TrayController
 
 KEY = visibility_key("dev-1")
-
-
-def setup_function(_):
-    set_language("en")
 
 
 def dev(i="dev-1", name="Mouse", battery=50, connected=True, **kw):

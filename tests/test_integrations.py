@@ -4,6 +4,7 @@ import io
 import json
 import os
 import socket
+import time
 from pathlib import Path
 
 import pytest
@@ -352,11 +353,19 @@ def test_names_redacted_and_sanitised():
     assert names[1] == "?"
 
 
+def wait_for(cond, timeout=5.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if cond():
+            return True
+        time.sleep(0.01)
+    return cond()
+
+
 def test_connection_cap_and_deadline(api, monkeypatch):
     held = [socket.create_connection(("127.0.0.1", api.port), timeout=3) for _ in range(ig.MAX_CONNECTIONS)]
     try:
-        import time
-        time.sleep(0.3)
+        assert wait_for(lambda: api._server._slots._value == 0)     # every slot taken
         extra = socket.create_connection(("127.0.0.1", api.port), timeout=3)
         try:
             extra.sendall(b"GET /api/v1/health HTTP/1.0\r\n\r\n")
@@ -368,8 +377,7 @@ def test_connection_cap_and_deadline(api, monkeypatch):
     finally:
         for c in held:
             c.close()
-    import time
-    time.sleep(0.5)
+    assert wait_for(lambda: api._server._slots._value == ig.MAX_CONNECTIONS)
     assert request(api.port)[0] == 200                    # slots are released
     assert api._server.request_queue_size == 16
 

@@ -5,19 +5,10 @@ from PySide6.QtGui import QImage
 
 from taskbar_battery_widget import animation, colors, widget as w
 from taskbar_battery_widget.config import DEFAULTS, PILL_STYLES, Config
-from taskbar_battery_widget.i18n import set_language, tr
+from taskbar_battery_widget.i18n import tr
 from taskbar_battery_widget.models import Device
 from taskbar_battery_widget.settings_model import Choice, SettingsCallbacks, build_settings_model
 from taskbar_battery_widget.tray import TrayController
-
-
-def setup_function(_):
-    set_language("en")
-    colors.set_palette("classic")
-
-
-def teardown_function(_):
-    colors.set_palette("classic")
 
 
 DEVS = [Device("a", "Mouse", "mouse", 80, True), Device("b", "Pad", "gamepad", 12, True),

@@ -5,7 +5,7 @@ from PySide6.QtCore import QPoint
 from taskbar_battery_widget import widget as w
 from taskbar_battery_widget.alerts import AlertManager, muted_keys, set_mute, threshold_for
 from taskbar_battery_widget.config import DEFAULTS, Config
-from taskbar_battery_widget.i18n import set_language, tr
+from taskbar_battery_widget.i18n import tr
 from taskbar_battery_widget.models import Device, visibility_key
 from taskbar_battery_widget.panel_model import build_panel_model
 from taskbar_battery_widget.settings_model import SettingsCallbacks, build_settings_model
@@ -24,10 +24,6 @@ def dev(level, i="d1", **kw):
     d = dict(id=i, name="Mouse", kind="mouse", battery=level, connected=True)
     d.update(kw)
     return Device(**d)
-
-
-def setup_function(_):
-    set_language("en")
 
 
 # ------------------------------------------------------------------ threshold_for / config

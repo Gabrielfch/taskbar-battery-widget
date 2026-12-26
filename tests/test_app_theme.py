@@ -7,16 +7,12 @@ from PySide6.QtGui import QGuiApplication
 
 from taskbar_battery_widget import widget as w
 from taskbar_battery_widget.config import APP_THEMES, DEFAULTS, Config
-from taskbar_battery_widget.i18n import set_language, tr
+from taskbar_battery_widget.i18n import tr
 from taskbar_battery_widget.models import Device
 from taskbar_battery_widget.panel_model import build_panel_model
 from taskbar_battery_widget.placement import ScreenInfo
 from taskbar_battery_widget.settings_model import Choice, SettingsCallbacks, build_settings_model
 from taskbar_battery_widget.tray import TrayController, apply_color_scheme
-
-
-def setup_function(_):
-    set_language("en")
 
 
 @pytest.fixture(autouse=True)

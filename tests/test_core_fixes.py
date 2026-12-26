@@ -1,4 +1,6 @@
 """Core (non-UI) review fixes: monitor signature, caches, privacy keys."""
+import types
+import sys
 import asyncio
 import json
 import os
@@ -223,8 +225,71 @@ def test_monitor_wires_source_and_beta_flags(qapp, monkeypatch):
 
 
 # ---- compx keyboards that push their level wake the monitor right away -----------------------
+class _FakeWatcher:
+    def __init__(self):
+        self.running = False
+        self.handlers = set()
+
+    def _add(self, fn):
+        self.handlers.add(len(self.handlers))
+        return len(self.handlers) - 1
+
+    add_added = add_updated = add_removed = add_enumeration_completed = _add
+
+    def _remove(self, token):
+        self.handlers.discard(token)
+
+    remove_added = remove_updated = remove_removed = remove_enumeration_completed = _remove
+
+    def start(self):
+        self.running = True
+
+    def stop(self):
+        self.running = False
+
+
+def _fake_winrt(monkeypatch):
+    """Stand-in winrt modules: `_setup_watchers` must not reach the PC's real Bluetooth."""
+    watchers, radio_handlers = [], []
+
+    def create(*_args):
+        watchers.append(_FakeWatcher())
+        return watchers[-1]
+
+    class FakeRadio:
+        kind = 1
+
+        def add_state_changed(self, fn):
+            radio_handlers.append(fn)
+            return fn
+
+        def remove_state_changed(self, token):
+            radio_handlers.remove(token)
+
+        @staticmethod
+        async def get_radios_async():
+            return [FakeRadio()]
+
+    selector = types.SimpleNamespace(get_device_selector_from_pairing_state=lambda paired: "aqs")
+    modules = {
+        "bluetooth": {"BluetoothDevice": selector, "BluetoothLEDevice": selector},
+        "enumeration": {
+            "DeviceInformation": types.SimpleNamespace(
+                create_watcher_aqs_filter_and_additional_properties=create,
+                create_watcher_with_kind_aqs_filter_and_additional_properties=create),
+            "DeviceInformationKind": types.SimpleNamespace(DEVICE=1)},
+        "radios": {"Radio": FakeRadio, "RadioKind": types.SimpleNamespace(BLUETOOTH=1)},
+    }
+    for name, attrs in modules.items():
+        mod = types.ModuleType(f"winrt.windows.devices.{name}")
+        mod.__dict__.update(attrs)
+        monkeypatch.setitem(sys.modules, mod.__name__, mod)
+    return watchers, radio_handlers
+
+
 def test_monitor_rescans_when_a_compx_keyboard_pushes(monkeypatch):
     from taskbar_battery_widget import compx
+    watchers, radio_handlers = _fake_winrt(monkeypatch)
     m = mon.DeviceMonitor(use_watchers=True, wireless_scan=lambda: [])
 
     async def run():
@@ -232,6 +297,8 @@ def test_monitor_rescans_when_a_compx_keyboard_pushes(monkeypatch):
         m._wake = asyncio.Event()
         await m._setup_watchers()
         assert len(compx._callbacks) == 1
+        assert [w.running for w in watchers] == [True] * 3
+        assert len(radio_handlers) == 1
         compx._notify()                         # what a listener thread does on a new level
         await asyncio.wait_for(m._wake.wait(), 1.0)
         stopped = []
@@ -239,5 +306,7 @@ def test_monitor_rescans_when_a_compx_keyboard_pushes(monkeypatch):
         m._teardown_watchers()
         assert compx._callbacks == []
         assert stopped == [1]                   # listener threads are stopped on shutdown
+        assert [(w.running, w.handlers) for w in watchers] == [(False, set())] * 3
+        assert radio_handlers == []
 
     asyncio.run(run())

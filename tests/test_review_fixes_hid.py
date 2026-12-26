@@ -209,7 +209,7 @@ def test_hung_hidpp_group_is_not_relaunched(monkeypatch):
         assert hidpp.scan_logitech([object()]) == []      # the previous cycle's thread is still hung
         assert len(starts) == 1
         release.set()
-        time.sleep(0.3)
+        assert all(c.done.wait(5) for c in list(hidpp._group_inflight.values()))
         hidpp.scan_logitech([object()])
         assert len(starts) == 2                           # free again: a new thread starts
     finally:

@@ -4,7 +4,6 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 import pytest
 from PySide6.QtGui import QColor, QImage, QPainter
-from PySide6.QtWidgets import QApplication
 
 from taskbar_battery_widget import widget as w
 from taskbar_battery_widget.colors import battery_color, contrast_ratio, level_band
@@ -14,11 +13,6 @@ from taskbar_battery_widget.models import Device, visibility_key
 from taskbar_battery_widget.popup import (HoverPopup, build_popup_content, format_updated, place_popup,
                              status_text)
 from taskbar_battery_widget.tray import TrayController
-
-
-@pytest.fixture(scope="module")
-def qapp():
-    return QApplication.instance() or QApplication([])
 
 
 @pytest.fixture(autouse=True)

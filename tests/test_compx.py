@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from _fake_clock import install
 from taskbar_battery_widget import compx, device_history, hid_win, wireless
 from taskbar_battery_widget.models import visibility_key
 
@@ -41,6 +42,7 @@ class FakeHandle:
         self.queue: list[bytes] = list(reports)
         self.sent: list[bytes] = []
         self.opened = 0
+        self.reads = 0
         self.closed = threading.Event()
 
     def __enter__(self):
@@ -55,6 +57,7 @@ class FakeHandle:
         return True
 
     def read(self, timeout_ms=0):
+        self.reads += 1
         if self.queue:
             return self.queue.pop(0)
         time.sleep(0.005)
@@ -320,8 +323,10 @@ def test_other_devices_in_the_cache_are_not_used():
 
 
 def test_reader_never_writes_the_cache():
-    scan_until(FakeHandle([push(61)]), lambda o: o and o[0].battery == 61)
-    time.sleep(0.05)
+    h = FakeHandle([push(61)])
+    scan_until(h, lambda o: o and o[0].battery == 61)
+    compx.stop_all()
+    assert h.closed.wait(2.0)                   # the listener is done: any write would have happened
     assert not compx.LAST_KNOWN_PATH.exists()
 
 
@@ -499,18 +504,28 @@ def test_first_live_level_refreshes_even_when_equal_to_recalled():
         compx.remove_change_callback(cb)
 
 
+def keeps_listening(h, loops=3):
+    """Wait until the listener has gone round its read loop `loops` more times."""
+    n = h.reads
+    return wait_for(lambda: h.reads >= n + loops)
+
+
 def test_unanswered_query_is_repeated_once(monkeypatch):
-    monkeypatch.setattr(compx, "QUERY_RETRY_S", 0.05)
+    clock = install(monkeypatch, compx)         # only the reader's clock: retries are due when we say so
     h = FakeHandle()
     scan_until(h, lambda o: bool(o))
+    assert wait_for(lambda: len(h.sent) == 1) and keeps_listening(h)
+    clock.sleep(compx.QUERY_RETRY_S + 1)
     assert wait_for(lambda: len(h.sent) == 2)
-    time.sleep(0.2)
+    clock.sleep(compx.QUERY_RETRY_S * 10)
+    assert keeps_listening(h)
     assert h.sent == [compx.QUERY, compx.QUERY]
 
 
 def test_answered_query_is_not_repeated(monkeypatch):
-    monkeypatch.setattr(compx, "QUERY_RETRY_S", 0.3)
+    clock = install(monkeypatch, compx)
     h = FakeHandle([REAL_QUERY_REPLY])
     scan_until(h, lambda o: o and o[0].battery == 76)
-    time.sleep(0.5)
+    clock.sleep(compx.QUERY_RETRY_S * 10)
+    assert keeps_listening(h)
     assert h.sent == [compx.QUERY]

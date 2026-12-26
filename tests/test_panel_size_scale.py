@@ -7,17 +7,12 @@ from PySide6.QtWidgets import QLabel
 from taskbar_battery_widget import device_panel as dp
 from taskbar_battery_widget import i18n
 from taskbar_battery_widget.config import (LANGUAGES, PANEL_SIZE_FRACTION, PANEL_SIZES, UI_SCALES, Config)
-from taskbar_battery_widget.i18n import set_language
 from taskbar_battery_widget.models import Device
 from taskbar_battery_widget.panel_model import build_panel_model
 from taskbar_battery_widget.tray import TrayController
 from taskbar_battery_widget.widget import TaskbarWidget
 
 SCREENS = (QRect(0, 0, 1920, 1040), QRect(0, 0, 2560, 1400))
-
-
-def setup_function(_):
-    set_language("en")
 
 
 def devs(n):

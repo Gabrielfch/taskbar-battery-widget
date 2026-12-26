@@ -29,10 +29,6 @@ def charge(start, hours, from_pct, to_pct):
             for i in range(n + 1)]
 
 
-def setup_function(_):
-    set_language("en")
-
-
 # ------------------------------------------------------------ rates
 def test_estimate_rates_discharge_and_charge():
     s = discharge(T0, 10, 100, 50) + charge(T0 + 10 * 3600 + STEP, 2, 50, 100)

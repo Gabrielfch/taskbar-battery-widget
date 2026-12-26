@@ -5,18 +5,12 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 
 import pytest
-from PySide6.QtWidgets import QApplication
 
 from taskbar_battery_widget import razer_odessa as ro
 from taskbar_battery_widget.config import Config, DEFAULTS
 from taskbar_battery_widget.i18n import set_language
 from taskbar_battery_widget.tray import TrayController
 from tests.test_razer_wake import WakeHandle, scan
-
-
-@pytest.fixture(scope="module")
-def qapp():
-    return QApplication.instance() or QApplication([])
 
 
 @pytest.fixture(autouse=True)

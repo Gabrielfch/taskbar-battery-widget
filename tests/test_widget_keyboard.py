@@ -6,17 +6,12 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 import pytest
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeyEvent
-from PySide6.QtWidgets import QApplication, QMenu
+from PySide6.QtWidgets import QMenu
 
 from taskbar_battery_widget import widget as w
 from taskbar_battery_widget import win_window
 from taskbar_battery_widget.i18n import set_language
 from taskbar_battery_widget.models import Device
-
-
-@pytest.fixture(scope="module")
-def qapp():
-    return QApplication.instance() or QApplication([])
 
 
 @pytest.fixture(autouse=True)

@@ -4,8 +4,10 @@ Two layers are tested: the widget's attach decisions in `update_position` (with 
 check patched so offscreen runs take the attach path) and the TaskbarChild lifecycle itself (with fake
 user32 / kernel32: background creation, cancel while creating, undelivered close, back-off).
 """
+import ctypes
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 import shiboken6
@@ -487,6 +489,33 @@ def test_child_does_not_notify_the_taskbar_and_shows_hides_async(win):
     hwnd, flags = win.window_pos[-1]
     assert hwnd == child.hwnd and flags & tc.SWP_HIDEWINDOW and flags & tc.SWP_ASYNCWINDOWPOS
     child.destroy(wait=2.0)
+
+
+def test_show_frame_reports_a_failed_update_layered_window(monkeypatch):
+    class Surface:
+        ok, dc = True, None
+
+        def __init__(self, width, height):
+            self.w, self.h = width, height
+            self.bits = ctypes.create_string_buffer(width * height * 4)
+
+    calls = []
+
+    def update_layered_window(*_args):
+        calls.append("update")
+        return 0
+
+    u32 = SimpleNamespace(UpdateLayeredWindow=update_layered_window, SetWindowPos=lambda *a: calls.append("show"))
+    monkeypatch.setattr(tc, "_u32", u32, raising=False)
+    monkeypatch.setattr(tc, "_Surface", Surface)
+    child = tc.TaskbarChild()
+    child._worker = SimpleNamespace(hwnd=1)
+    monkeypatch.setattr(child, "ready_for", lambda parent: True)
+    image = QImage(4, 4, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(0)
+    assert child.show_frame(TASKBAR_HWND, None, image, client_pos=(0, 0)) is False
+    assert child.show_frame(TASKBAR_HWND, None, image, client_pos=(0, 0)) is False    # not remembered as drawn
+    assert calls == ["update", "update"]        # and the window is never shown
 
 
 def test_raise_top_skips_a_child_already_on_top(win):

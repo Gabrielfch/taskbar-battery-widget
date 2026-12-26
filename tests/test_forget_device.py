@@ -11,7 +11,6 @@ from taskbar_battery_widget import device_history as dh
 from taskbar_battery_widget import i18n
 from taskbar_battery_widget.config import Config
 from taskbar_battery_widget.detail_log import DetailLogger
-from taskbar_battery_widget.i18n import set_language
 from taskbar_battery_widget.icons import trash_icon
 from taskbar_battery_widget.models import Device, visibility_key
 from taskbar_battery_widget.stats_window import StatsWindows
@@ -19,10 +18,6 @@ from taskbar_battery_widget.tray import TrayController
 
 KEY = visibility_key("known-1")
 OTHER = visibility_key("other-2")
-
-
-def setup_function(_):
-    set_language("en")
 
 
 def dev(i, name, connected):

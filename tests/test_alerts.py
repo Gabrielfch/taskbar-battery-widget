@@ -17,10 +17,6 @@ def dev(level, **kw):
     return Device(**d)
 
 
-def setup_function(_):
-    set_language("en")
-
-
 def test_no_alert_above_threshold(tmp_path):
     am = AlertManager(make(tmp_path))
     assert am.check([dev(21)], 0) == []

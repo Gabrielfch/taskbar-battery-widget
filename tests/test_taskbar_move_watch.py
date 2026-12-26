@@ -121,6 +121,15 @@ def test_taskbar_hits_cached_misses_not(env):
 def test_callback_errors_are_swallowed(env):
     watch, u32, _pid, _moves = env
     u32.classes = {1: "Shell_TrayWnd"}
-    watch._on_move = lambda: 1 / 0
+    calls = []
+
+    def broken():
+        calls.append(1)
+        raise ZeroDivisionError
+
+    watch._on_move = broken
     watch.refresh()
     _fire(u32, 1)                    # must not raise into the WinEvent callback
+    _fire(u32, 1)                    # and the hook keeps delivering
+    assert calls == [1, 1]
+    assert u32.unhooked == []

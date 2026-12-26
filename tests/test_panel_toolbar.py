@@ -19,10 +19,6 @@ LABELS = {"en": ["Refresh", "Show all in the taskbar", "Settings", "Personalizat
           "es": ["Actualizar", "Mostrar todos en la barra", "Configuración", "Personalización", "Acerca de", "Salir"]}
 
 
-def setup_function(_):
-    set_language("en")
-
-
 def dev(i, name=None, battery=50, connected=True):
     return Device(id=i, name=name or f"Dev {i}", kind="mouse", battery=battery, connected=connected)
 
@@ -75,14 +71,23 @@ def test_show_all_disabled_when_nothing_hidden(panel):
     assert panel._toolbar["show_all"].isEnabled()
 
 
+def wait_focus(widget, timeout_ms=2000):
+    for _ in range(timeout_ms // 10):
+        if widget.hasFocus():
+            return True
+        QTest.qWait(10)
+    return widget.hasFocus()
+
+
 def test_keyboard_toolbar(panel):
     got = []
     panel.refresh_requested.connect(lambda: got.append("refresh"))
     panel.set_model(model([dev("a")], hidden=[visibility_key("a")]))
     panel.show_at(QPoint(300, 300))
-    QTest.qWaitForWindowActive(panel)
+    assert QTest.qWaitForWindowActive(panel)
     t = panel._toolbar
     t["refresh"].setFocus()
+    assert wait_focus(t["refresh"])
     QTest.keyClick(t["refresh"], Qt.Key.Key_Return)         # Enter activates
     QTest.keyClick(t["refresh"], Qt.Key.Key_Space)          # Space activates
     assert got == ["refresh", "refresh"]
@@ -105,8 +110,9 @@ def test_keyboard_toolbar(panel):
 def test_keyboard_skips_disabled_show_all(panel):
     panel.set_model(model([dev("a")]))
     panel.show_at(QPoint(300, 300))
-    QTest.qWaitForWindowActive(panel)
+    assert QTest.qWaitForWindowActive(panel)
     panel._toolbar["refresh"].setFocus()
+    assert wait_focus(panel._toolbar["refresh"])
     QTest.keyClick(panel._toolbar["refresh"], Qt.Key.Key_Right)
     assert panel._toolbar["settings"].hasFocus()
 

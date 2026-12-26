@@ -18,10 +18,6 @@ from taskbar_battery_widget.panel_model import build_panel_model
 from taskbar_battery_widget.tray import TrayController
 
 
-def setup_function(_):
-    set_language("en")
-
-
 def dev(i, name=None, battery=50, connected=True, **kw):
     return Device(id=i, name=name or f"Dev {i}", kind="mouse", battery=battery, connected=connected, **kw)
 

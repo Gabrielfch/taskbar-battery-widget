@@ -1,4 +1,6 @@
 """Right-click on the taskbar pills opens the device panel anchored to the widget."""
+from pathlib import Path
+
 from PySide6.QtCore import QPoint, QRect
 
 from taskbar_battery_widget import app
@@ -23,6 +25,6 @@ def test_widget_anchor_is_global_widget_rect():
 
 
 def test_main_wires_pill_context_menu_to_panel():
-    src = open(app.__file__, encoding="utf-8").read()
+    src = Path(app.__file__).read_text(encoding="utf-8")
     assert "widget.set_menu(" not in src
     assert "context_menu_requested.connect" in src and "tray.open_panel(widget_anchor(widget))" in src

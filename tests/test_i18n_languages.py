@@ -18,10 +18,6 @@ NEW = ["pt", "fr", "ru", "zh", "ja", "de", "it", "ko", "pl", "tr", "uk", "nl", "
 _PH = re.compile(r"\{(\w+)\}")
 
 
-def setup_function(_):
-    set_language("en")
-
-
 def test_languages_registered():
     assert set(i18n.LANGUAGES) == set(ALL)
     assert i18n.LANGUAGES["pt"] == "Português" and i18n.LANGUAGES["zh"] == "简体中文"
