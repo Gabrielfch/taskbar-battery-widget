@@ -250,3 +250,15 @@ def test_wireless_passes_its_deadline_to_razer(rig, monkeypatch):  # noqa: F811
     before = time.monotonic()
     real_scan()
     assert seen and before < seen[0] <= time.monotonic() + wireless.VENDOR_BUDGET_S
+
+
+def test_razer_refuses_requests_outside_the_whitelist():
+    log = []
+    handle = _Razer("p", True, log)
+    for request in (razer.build_request(0x1F, 0x07, 0x00, 0x02),       # a SET
+                    razer.build_request(0x1F, 0x03, 0x80, 0x02),
+                    razer.build_request(0x1F, 0x07, 0x80, 0x02, b"\x01")):
+        with pytest.raises(ValueError):
+            razer._send(handle, request)
+    assert log == []
+    assert razer._send(handle, razer.build_request(0x1F, 0x07, 0x84, 0x02)) and log == ["p"]

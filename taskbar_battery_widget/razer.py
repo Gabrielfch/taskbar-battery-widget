@@ -108,6 +108,16 @@ def build_request(transaction_id: int, cmd_class: int, cmd_id: int, data_size: i
     return b"\x00" + bytes(pkt)
 
 
+ALLOWED_QUERIES = frozenset({(CLASS_POWER, CMD_GET_BATTERY), (CLASS_POWER, CMD_GET_CHARGING)})
+ALLOWED_REQUESTS = frozenset(build_request(t, c, i, 0x02) for t in TRANSACTION_IDS for c, i in ALLOWED_QUERIES)
+
+
+def _send(handle, req: bytes) -> bool:
+    if req not in ALLOWED_REQUESTS:
+        raise ValueError("request is not allowed")
+    return handle.set_feature(req)
+
+
 @dataclass
 class Response:
     status: int
@@ -168,7 +178,7 @@ def _query(handle, transaction_id: int, cmd_id: int, deadline: float | None = No
             return None
         if cancel is not None and cancel.is_set():
             return None
-        if not handle.set_feature(req):
+        if not _send(handle, req):
             return None
         time.sleep(SET_GET_DELAY_S)
         resp = decode_response(handle.get_feature(0, FEATURE_BUF_LEN))
