@@ -19,8 +19,6 @@ SERVICE_UUID = 0xFE2C
 _UUID_LE = bytes((SERVICE_UUID & 0xFF, SERVICE_UUID >> 8))
 _UNKNOWN = 0x7F
 
-Part = tuple          # (percent | None, charging)
-
 
 class Parts(NamedTuple):
     """Battery of the three components, each (percent or None, charging)."""

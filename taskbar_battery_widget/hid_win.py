@@ -29,7 +29,6 @@ INVALID_HANDLE = ctypes.c_void_p(-1).value
 ERROR_IO_PENDING = 997
 WAIT_OBJECT_0 = 0
 WAIT_TIMEOUT = 258
-ERROR_OPERATION_ABORTED = 995
 CR_SUCCESS = 0
 CM_GET_DEVICE_INTERFACE_LIST_PRESENT = 0
 HIDP_STATUS_SUCCESS = 0x00110000
@@ -299,7 +298,7 @@ class GuardedCall:
     def _run(self) -> None:
         try:
             self.value = self._fn()
-        except BaseException as exc:        # noqa: BLE001 - reported through .error
+        except BaseException as exc:        # reported through .error
             self.error = exc
         finally:
             self.done.set()

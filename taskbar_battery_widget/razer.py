@@ -9,13 +9,12 @@ feature report and are handled by `razer_odessa`.
 """
 from __future__ import annotations
 
-import hashlib
 import logging
-import re
 import threading
 import time
 from dataclasses import dataclass
 
+from .hid_win import path_hash
 from .models import Device
 from .naming import sanitize_name
 from .razer_odessa import ODESSA_DONGLES
@@ -182,15 +181,11 @@ def _query(handle, transaction_id: int, cmd_id: int, deadline: float | None = No
             return None
         time.sleep(SET_GET_DELAY_S)
         resp = decode_response(handle.get_feature(0, FEATURE_BUF_LEN))
-        if resp and resp.crc_ok and resp.transaction_id == transaction_id                 and resp.status == STATUS_SUCCESS and resp.cmd_class == CLASS_POWER                 and resp.cmd_id == cmd_id:
+        if (resp and resp.crc_ok and resp.transaction_id == transaction_id and resp.status == STATUS_SUCCESS
+                and resp.cmd_class == CLASS_POWER and resp.cmd_id == cmd_id):
             return resp
         time.sleep(SET_GET_DELAY_S)
     return None
-
-
-def read_battery(handle, deadline: float | None = None) -> tuple[int, bool] | None:
-    """Try the known transaction ids; -> (percent, charging) or None."""
-    return _read_battery_with(handle, TRANSACTION_IDS, deadline)
 
 
 def _read_battery_with(handle, tids: tuple[int, ...], deadline: float | None,
@@ -206,11 +201,6 @@ def _read_battery_with(handle, tids: tuple[int, ...], deadline: float | None,
         chg = _query(handle, tid, CMD_GET_CHARGING, deadline, cancel)
         return pct, bool(chg and is_charging(chg.args))
     return None
-
-
-def _path_hash(path: str) -> str:
-    stable = re.sub(r"&col\d+", "", (path or "").lower())
-    return hashlib.sha1(stable.encode("utf-8", "replace")).hexdigest()[:6]
 
 
 _last: dict[str, int] = {}      # device id -> last non-zero reading
@@ -309,7 +299,7 @@ def scan_razer(infos, handle_factory=None, cancel: threading.Event | None = None
         else:
             name = product_name or "Razer device"
             kind = kind_for(name)
-        dev_id = f"razer:{i.pid:04x}:{_path_hash(i.path)}"
+        dev_id = f"razer:{i.pid:04x}:{path_hash(i.path)}"
         # the table knows whether this PID is the wired or the wireless mode; the product string often does not
         link = link_for(known.name) if known is not None else link_for(name)
         out.append(Device(id=dev_id, name=name, kind=kind,

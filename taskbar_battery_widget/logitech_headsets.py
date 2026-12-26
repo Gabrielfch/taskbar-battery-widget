@@ -188,8 +188,7 @@ def parse_astro_reply(buf: bytes | None):
 
 # --------------------------------------------------------------------------- Centurion
 CENTURION_LEN = 64
-CENTURION_BRIDGE_FEATURE = 0x0003
-CENTURION_BATTERY_FEATURE = 0x0104
+# Feature ids: the bridge to the headset is 0x0003 (on the dongle), its battery is 0x0104.
 _SW = 0x01
 
 
