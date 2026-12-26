@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import time
 
+import shiboken6
 from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QDrag, QFont, QFontMetrics, QGuiApplication, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QApplication, QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox, QScrollArea,
@@ -249,7 +250,7 @@ class _DeviceRow(QFrame):
     def contextMenuEvent(self, ev) -> None:
         menu = self._panel._row_menu(self.key)
         if menu is not None:
-            menu.exec(ev.globalPos())
+            self._panel._exec_menu(menu, ev.globalPos())
             ev.accept()
 
 
@@ -1109,6 +1110,15 @@ class DevicePanel(QFrame):
         self._add_alert_actions(menu, key, lang)
         return menu
 
+    @staticmethod
+    def _exec_menu(menu: QMenu, pos: QPoint) -> None:
+        """Run a row menu, then delete it: the panel is its parent and would keep every one of them."""
+        try:
+            menu.exec(pos)
+        finally:
+            if shiboken6.isValid(menu):     # the panel may have been destroyed while the menu was up
+                menu.deleteLater()
+
     ALERT_CHOICES = (5, 10, 15, 20, 25, 30, 40, 50)
 
     def _add_alert_actions(self, menu: QMenu, key: str, lang: str) -> None:
@@ -1487,7 +1497,7 @@ class DevicePanel(QFrame):
         menu = self._row_menu(key)
         if menu is None:
             return False
-        menu.exec(w.mapToGlobal(w.rect().bottomLeft()))
+        self._exec_menu(menu, w.mapToGlobal(w.rect().bottomLeft()))
         return True
 
     def keyPressEvent(self, ev) -> None:

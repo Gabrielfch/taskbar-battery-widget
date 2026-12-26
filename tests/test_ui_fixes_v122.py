@@ -2,15 +2,18 @@
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import QRect, Qt
-from PySide6.QtGui import QColor, QImage, QRegion
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QRect, Qt, QTimer
+from PySide6.QtGui import QColor, QContextMenuEvent, QImage, QRegion
+from PySide6.QtWidgets import QMenu, QWidget
 from test_attach_taskbar import TASKBAR_HWND, env  # noqa: F401 - pytest fixture
 
 from taskbar_battery_widget import custom_icons, icons, overlay
+from taskbar_battery_widget import device_panel as dp
 from taskbar_battery_widget import widget as w
 from taskbar_battery_widget.colors import battery_color
 from taskbar_battery_widget.config import Config
 from taskbar_battery_widget.models import Device, visibility_key
+from taskbar_battery_widget.panel_model import build_panel_model
 
 
 # ------------------------------------------------------------------ attach to taskbar
@@ -146,3 +149,32 @@ def test_painting_does_not_re_read_the_per_device_thresholds(qapp, tmp_path, mon
         assert wd.pill_color(wd._pills[0]) == battery_color(33, False, 40, wd._pill_dark())
     finally:
         wd.close()
+
+
+# ------------------------------------------------------------------ panel row menus
+@pytest.mark.parametrize("how", ["mouse", "keyboard"])
+def test_row_menus_are_deleted_after_use(qapp, tmp_path, monkeypatch, how):
+    panel = dp.DevicePanel(dark=True)
+    try:
+        panel.set_model(build_panel_model([_device("a"), _device("b")], (), True, 20, True))
+        build = panel._row_menu
+
+        def closing_menu(key):
+            menu = build(key)
+            QTimer.singleShot(0, menu.close)       # exec() returns at once
+            return menu
+
+        monkeypatch.setattr(panel, "_row_menu", closing_menu)
+        row = next(r for r in panel.findChildren(QWidget) if getattr(r, "key", None) == visibility_key("a"))
+        for _ in range(3):
+            if how == "mouse":
+                row.contextMenuEvent(QContextMenuEvent(QContextMenuEvent.Reason.Mouse, QPoint(1, 1), QPoint(1, 1)))
+            else:
+                button = panel._buttons[(visibility_key("a"), "alias")]
+                monkeypatch.setattr(panel, "focusWidget", lambda b=button: b)
+                assert panel._open_focused_row_menu()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        assert panel.findChildren(QMenu) == []
+    finally:
+        panel.close()
+        panel.deleteLater()
