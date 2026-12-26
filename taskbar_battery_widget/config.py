@@ -63,6 +63,7 @@ DEFAULTS = {
     "pill_color_text": True,        # level colour on the text (False: neutral text, colour stays on bar / icon)
     "pill_separators": True,        # dividers between the pills of the "transparent" style
     "hidden_devices": [],           # visibility keys (models.visibility_key) hidden from the UI
+    "forgotten_devices": [],        # visibility keys forgotten while disconnected: not listed until they connect
     "device_order": [],             # visibility keys in the order chosen by the user ([] = monitor order)
     "update_check_auto": False,     # opt-in: look for a new release at most once a day
     "update_last_check": 0,         # unix timestamp of the last automatic check (0 = never)
@@ -243,7 +244,7 @@ def _valid(key, value) -> bool:
         ok_key = (lambda k: k in KINDS) if key == "custom_icons_kind" else is_visibility_key
         return (isinstance(value, dict) and len(value) <= MAX_CUSTOM_ICONS
                 and all(isinstance(k, str) and ok_key(k) and _safe_icon_name(v) for k, v in value.items()))
-    if key in ("hidden_devices", "detail_log_devices", "device_order"):
+    if key in ("hidden_devices", "detail_log_devices", "device_order", "forgotten_devices"):
         limit = MAX_DETAIL_DEVICES if key == "detail_log_devices" else MAX_HIDDEN
         return (isinstance(value, list) and len(value) <= limit
                 and all(isinstance(v, str) and 0 < len(v) <= 200 for v in value))
@@ -359,7 +360,6 @@ class Config:
         self._data = {k: _copy(v) for k, v in DEFAULTS.items()}
         self._load()
 
-    def _load(self):
     def _read(self) -> dict | None:
         """Stored settings: None when there is no file, {} when it is invalid (and has been backed up).
         Raises OSError when it cannot be read, or the invalid file cannot be backed up."""
@@ -383,6 +383,7 @@ class Config:
         log.warning("config.json is not valid: kept a copy as config.json.bad and using the defaults")
         return {}
 
+    def _load(self):
         try:
             raw = self._read()
         except OSError as e:
@@ -393,7 +394,6 @@ class Config:
         if raw is None:
             self.is_new = True
             return
-        if isinstance(raw.get("detail_log_devices"), list):
         self._apply(raw)
 
     def _recover(self) -> bool:
@@ -411,6 +411,7 @@ class Config:
         return True
 
     def _apply(self, raw: dict):
+        if isinstance(raw.get("detail_log_devices"), list):
             raw["detail_log_devices"] = raw["detail_log_devices"][:MAX_DETAIL_DEVICES]
         for key in DEFAULTS:
             if key == "device_aliases":
@@ -481,13 +482,13 @@ class Config:
         if key in ("floating_positions", "fullscreen_floating_positions"):
             value = _clean_floating(value)              # clamps dx/dy
         self._data[key] = _copy(value)
-        self.save()
         self._changed.add(key)
+        self.save()
 
     def save(self):
-        tmp = None
         if self.unreadable and not self._recover():
             return
+        tmp = None
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             fd, tmp = tempfile.mkstemp(prefix=self.path.stem + ".", suffix=".tmp",

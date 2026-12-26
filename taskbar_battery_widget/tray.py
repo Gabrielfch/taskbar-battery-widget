@@ -405,6 +405,7 @@ class TrayController(QObject):
             icons_ = dict(cfg.get("custom_icons_device"))
             if icons_.pop(key, None) is not None:
                 cfg.set("custom_icons_device", icons_)
+        visibility.add_forgotten(cfg, key)      # a paired Bluetooth device is listed again by the next scan
             order = cfg.get("device_order")
             if key in order:
                 cfg.set("device_order", device_order.forget(order, key))

@@ -123,7 +123,7 @@ BlackShark V2 Pro 2.4 GHz dongle; it is reported to reset when the dongle is unp
   import. To create an icon with an AI chat, see the ready-made prompts in [docs/ICON_PROMPT.md](docs/ICON_PROMPT.md).
 - Animated custom icons: a GIF or WebP with several frames works as an icon (up to 2 MB, 48 frames, 15 fps and 10 s; it is converted to a PNG strip on import, so the original file is not kept).
 - Animations (*Settings ▸ Personalization ▸ Animations*): **Always**, **Follow Windows** (default; respects *Settings ▸ Accessibility ▸ Visual effects*) or **Never**. They drive animated icons, a soft pulse on the charging bolt and a slow pulse on the critical-battery pill. They pause in fullscreen apps and when nothing animated is visible.
-- Forget device: in *Known devices* the trash button removes a device that is not connected, with its alias, custom icon and settings (after a confirmation; optionally also its detailed log). If it connects again it appears as new.
+- Forget device: in *Known devices* the trash button removes a device that is not connected, with its alias, custom icon and settings (after a confirmation; optionally also its detailed log). A paired Bluetooth device also stays out of the list. When it connects again it appears as new.
 - Placement (*Settings ▸ Personalization ▸ Position*):
   - **Taskbar, right** (next to the tray, default) or **left** (needs centred Windows icons; otherwise the app
     warns and uses the right). Works with the taskbar on any edge; on vertical taskbars the pills go to the

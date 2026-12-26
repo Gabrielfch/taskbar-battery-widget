@@ -161,6 +161,7 @@ def full_device_list(history, devices, cfg, now: float) -> list:
     """
     from . import wireless
     from .models import visibility_key
+    devices, forgotten = visibility.drop_forgotten(cfg, devices)
     stable: set[str] = set()
     for d in devices:                   # remember which keys belong to beta readers: devices rebuilt
         if wireless.is_beta_device(d):  # from last_known only carry their hashed key as id
@@ -170,6 +171,7 @@ def full_device_list(history, devices, cfg, now: float) -> list:
     _BETA_KEYS.difference_update(stable)
     out = history.update(devices, now, show_disconnected=True, hidden=(),
                          threshold=int(cfg.get("low_threshold")))
+    out = [d for d in out if visibility_key(d.id) not in forgotten]
     unmark = getattr(history, "unmark_beta", None)
     if unmark is not None:
         for k in stable:
@@ -185,8 +187,6 @@ def full_device_list(history, devices, cfg, now: float) -> list:
     return out
 
 
-def apply_ui_settings(widget, cfg, raw, on_devices) -> None:
-    """Visibility / recording changed: re-filter and redraw from the last scan, no device rescan."""
 def listed_devices(history, devices, cfg, now: float) -> list:
     """full_device_list with the user's names (history and logs keep the real ones)."""
     from .aliases import apply_aliases, get_aliases
@@ -230,6 +230,8 @@ class Heartbeat:
             log.exception("periodic history/alert update failed")
 
 
+def apply_ui_settings(widget, cfg, raw, on_devices) -> None:
+    """Visibility / recording changed: re-filter and redraw from the last scan, no device rescan."""
     if raw:
         on_devices(list(raw))
     else:
@@ -437,11 +439,11 @@ def main() -> int:
 
     estimator.updated.connect(on_rates)
 
-    def on_devices(devices) -> None:
-        raw[:] = devices
     heartbeat = Heartbeat(lambda devs: listed_devices(history, devs, cfg, time.time()),
                           lambda devs: check_alerts(alerts, tray, devs, cfg))
 
+    def on_devices(devices) -> None:
+        raw[:] = devices
         try:
             from .hidpp import take_absorbed_map
             from .stale_links import drop_stale_wired
@@ -479,9 +481,9 @@ def main() -> int:
         tray.set_dark(not light)
 
     monitor.devices_changed.connect(on_devices)
+    monitor.cycle_done.connect(lambda: heartbeat.beat(raw))
     monitor.radio_changed.connect(on_radio)
     tray.refresh_requested.connect(monitor.refresh)
-    monitor.cycle_done.connect(lambda: heartbeat.beat(raw))
     tray.settings_changed.connect(on_settings)
     tray.ui_settings_changed.connect(lambda: apply_ui_settings(widget, cfg, raw, on_devices))
     tray.ui_settings_changed.connect(integrations.sync)        # file / server toggled in Settings
