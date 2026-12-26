@@ -235,13 +235,16 @@ class DeviceMonitor(QObject):
         """
         hid_on = self._wireless_enabled()
         bt_on = self._bluetooth_enabled()
+        try:
+            wireless.set_sources(hid_on, bt_on)     # first: turning a source off must always take effect
+        except Exception:
+            log.debug("could not apply the sources", exc_info=True)
         if not (hid_on or bt_on):
             return []
         prev = self._wireless_call
         if prev is not None and not prev.done.is_set():
             return self._filter_sources(self._last_wireless)    # still hung: do not stack threads
         try:
-            wireless.set_sources(hid_on, bt_on)
             wireless.set_beta_readers(
                 False if self._cfg is None else bool(self._cfg.get("beta_readers")))
             wireless.set_razer_dongle_wake(

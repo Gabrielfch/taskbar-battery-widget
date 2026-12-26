@@ -53,16 +53,19 @@ IDLE_GRACE_DEFAULT_S = 30 * 60.0
 _idle_grace_s = IDLE_GRACE_DEFAULT_S    # how long a silent device stays listed as idle
 
 
-def set_hid_enabled(enabled: bool) -> None:
-    global _hid_enabled
-    _hid_enabled = bool(enabled)
-
-
 def set_sources(dongles: bool, bluetooth: bool) -> None:
-    """Enable the "2.4 GHz and USB" source (`dongles`) and the Bluetooth source."""
+    """Enable the "2.4 GHz and USB" source (`dongles`) and the Bluetooth source.
+
+    Turning the dongles off also stops the Compx listener threads (they hold their receiver open);
+    the next scan with the source on starts them again.
+    """
     global _hid_enabled, _bluetooth
     _hid_enabled = bool(dongles)
     _bluetooth = bool(bluetooth)
+    if not _hid_enabled:
+        compx = sys.modules.get(f"{__package__}.compx")
+        if compx is not None:           # never imported: no listener to stop
+            compx.stop_all()
 
 
 def link_enabled(link: str) -> bool:

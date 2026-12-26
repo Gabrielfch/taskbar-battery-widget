@@ -85,3 +85,46 @@ def test_vanished_paths_are_unmarked_for_the_other_readers(rig, module, vid):  #
         assert "gone" not in mod._triggered
     finally:
         mod._triggered.discard("gone")
+
+
+# ---- turning "2.4 GHz and USB" off stops the Compx listener -----------------------------------
+
+class _SilentKeyboard:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        pass
+
+    def read(self, timeout_ms=0):
+        time.sleep(0.01)
+        return None
+
+    def write(self, data, timeout_ms=0):
+        return True
+
+
+@pytest.mark.parametrize("bluetooth", [True, False])
+def test_dongles_off_stops_the_compx_listener(monkeypatch, bluetooth):
+    import asyncio
+
+    from taskbar_battery_widget import compx
+    from taskbar_battery_widget.monitor import DeviceMonitor
+    monkeypatch.setattr(wireless, "_hid_enabled", True)
+    monkeypatch.setattr(wireless, "_bluetooth", True)
+    compx.stop_all()
+    listener = compx._listener_for("kb", lambda path, **kw: _SilentKeyboard(), "compx:fa09")
+    cfg = {"wireless_enabled": False, "bluetooth_enabled": bluetooth, "idle_grace_min": 30}
+    fake = SimpleNamespace(_wireless_enabled=lambda: False, _bluetooth_enabled=lambda: bluetooth,
+                           _wireless_call=None, _last_wireless=[], _cfg=cfg,
+                           _wake_hint_ready=SimpleNamespace(emit=lambda: None),
+                           _wireless_scan=lambda: [], _filter_sources=lambda d: d)
+    try:
+        asyncio.run(DeviceMonitor._scan_wireless(fake))
+        listener._thread.join(2.0)
+        assert not listener.alive() and not compx._listeners
+        wireless.set_sources(True, True)            # back on: the next read starts a new one
+        again = compx._listener_for("kb", lambda path, **kw: _SilentKeyboard(), "compx:fa09")
+        assert again is not listener and again.alive()
+    finally:
+        compx.stop_all()
