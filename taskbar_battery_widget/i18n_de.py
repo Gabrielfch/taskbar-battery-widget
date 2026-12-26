@@ -118,7 +118,7 @@ DE = {
     "warn_left_needs_centered": "Die Position links erfordert zentrierte Windows-Symbole; stattdessen wird rechts verwendet.",
     "razer_wake_hint_title": "Razer-Dongle antwortet nicht",
     "razer_wake_hint_body": "Der Dongle deines BlackShark V2 Pro meldet den Akkustand erst, nachdem Razer Synapse ihn aktiviert hat. Du kannst unter Einstellungen ▸ Quellen die Option „Razer-Dongles ohne Synapse aktivieren“ einschalten.",
-    "pos_left_fallback": "Taskleiste, links (zentrierte Symbole nötig)",
+    "pos_left_fallback": "Taskleiste, links (Symbole zentrieren)",
     "menu_float_anchor": "Schwebende Position",
     "anchor_top-left": "Oben links", "anchor_top-center": "Oben mittig", "anchor_top-right": "Oben rechts",
     "anchor_middle-left": "Mitte links", "anchor_middle-right": "Mitte rechts",

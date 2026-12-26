@@ -179,7 +179,7 @@ STRINGS = {
         "al_muted_tip": "Alerty wyciszone",
         "al_stepped": "Dodatkowe alerty przy 10 % i 5 %",
         "al_stepped_tip": "Jeszcze jedno powiadomienie przy 10 % i 5 % podczas rozładowywania (tylko poniżej poziomu alertu). Stopnie równe lub wyższe od własnego progu urządzenia są pomijane.",
-        "al_unplug": "Przypomnij o odłączeniu przy",
+        "al_unplug": "Przypomnij o odłączeniu od",
         "al_unplug_off": "Wyłączone",
         "al_unplug_tip": "Dbanie o baterię: jedno powiadomienie na ładowanie. Urządzenia szacujące poziom na podstawie napięcia mogą podczas ładowania pokazywać zawyżoną wartość.",
         "al_unplug_title": "Czas odłączyć ładowarkę",

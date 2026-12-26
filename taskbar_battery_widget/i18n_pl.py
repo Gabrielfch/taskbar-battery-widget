@@ -99,7 +99,7 @@ PL = {
     "pos_floating": "Pływające (przeciągane)", "menu_monitor": "Monitor", "monitor_primary": "Główny", "monitor_label": "Monitor {n}",
     "monitor_no_taskbar": " (brak paska zadań: pływające)",
     "stack_devices": "Ułóż urządzenia w stos",
-    "attach_to_taskbar": "Zintegruj z paskiem zadań (eksperymentalne)",
+    "attach_to_taskbar": "Osadź na pasku zadań (eksperymentalne)",
     "section_pills": "Znaczniki na pasku zadań",
     "section_app": "Aplikacja",
     "pill_font_weight": "Grubość tekstu",
