@@ -7,7 +7,7 @@ following third-party components.
 | Component | Version | License |
 | --- | --- | --- |
 | Python (CPython runtime) | 3.14.5 | PSF License Version 2 |
-| PySide6 / PySide6_Essentials (Qt for Python) | 6.12.1 | LGPL-3.0 |
+| PySide6 (Qt for Python, `PySide6_Essentials`) | 6.12.1 | LGPL-3.0 |
 | Shiboken6 | 6.12.1 | LGPL-3.0 |
 | Qt 6 libraries (bundled with PySide6) | 6.12.1 | LGPL-3.0 |
 | winrt-runtime and winrt-Windows.* projections (python-winrt) | 4.2.1 / 10.0.28000.3231 | MIT |

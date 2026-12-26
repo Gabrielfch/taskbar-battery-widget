@@ -1,7 +1,7 @@
 # Taskbar Battery Widget
 
 A Windows 11 taskbar widget that shows the battery level of your wireless devices, right next to the
-notification area. Spec in `docs/spec.md`.
+notification area.
 
 <img src="docs/images/hero.png" alt="Taskbar Battery Widget: pills on the taskbar and the device panel" width="520">
 
@@ -64,8 +64,7 @@ BlackShark V2 Pro 2.4 GHz dongle; it is reported to reset when the dongle is unp
 ## Features
 - One pill per device (kind icon + `NN%`), live updates, follows the light/dark taskbar theme.
 - Turns red at or below a configurable low threshold; low-battery notifications with cooldown.
-- Estimated "charging" state, hides over fullscreen apps, tray menu (refresh, show disconnected,
-  notifications, low threshold, start with Windows, quit).
+- Estimated "charging" state for devices that don't report it; hides over fullscreen apps.
 - UI in 15 languages (English, Spanish, Portuguese, French, Russian, Simplified and Traditional Chinese, Japanese,
   German, Italian, Korean, Polish, Turkish, Ukrainian, Dutch), following the Windows language by default; see
   [Languages](#languages).

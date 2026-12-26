@@ -1,5 +1,7 @@
 # Implementation plan — backlog 1.5.0 / 1.6.0
 
+> Historical: everything here shipped in 1.5.0–1.6.2. Current behaviour is described in the [README](../README.md).
+
 Companion to [BACKLOG.md](BACKLOG.md). Sizes: S = ≤2 production files and ~150 lines; M = 1–3 days;
 L = > 3 days. `∥` = can run in parallel with other tasks of the same wave (disjoint files).
 

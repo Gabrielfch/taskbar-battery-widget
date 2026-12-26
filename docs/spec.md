@@ -1,5 +1,8 @@
 # Taskbar Battery Widget — v1 spec
 
+> Historical: the acceptance criteria of version 1.0. Many changed later (languages, menus, sources, placement);
+> the [README](../README.md) describes the current behaviour and [BACKLOG.md](BACKLOG.md) the history.
+
 App name: **Taskbar Battery Widget** (package `taskbar_battery_widget`).
 Python 3.14 venv at `.venv`, PySide6 6.12, winrt 4.x.
 

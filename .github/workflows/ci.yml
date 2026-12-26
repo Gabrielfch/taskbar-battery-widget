@@ -36,3 +36,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q
+
+      - name: Packaging smoke test
+        shell: pwsh
+        run: ./packaging/build.ps1 -SkipTests -Smoke

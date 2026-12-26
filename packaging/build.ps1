@@ -1,8 +1,9 @@
 # One-shot build: tests -> icon -> PyInstaller (onedir + onefile) -> Inno Setup -> dist\ + SHA256SUMS.txt
-# Usage: powershell -File packaging\build.ps1 [-SkipTests]
+# Usage: powershell -File packaging\build.ps1 [-SkipTests] [-Smoke]
+#   -Smoke: only build the onedir app and check that it starts (CI); no installer, no portable exe, nothing in dist\
 # The version comes ONLY from taskbar_battery_widget.__version__ (version_info.txt is rendered from a template,
 # the installer receives /DAppVersion).
-param([switch]$SkipTests)
+param([switch]$SkipTests, [switch]$Smoke)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -23,7 +24,7 @@ function Find-Iscc {
     if ($cmd) { return $cmd.Source }
     throw 'ISCC.exe not found. Install Inno Setup 6 or set the ISCC environment variable.'
 }
-$iscc = Find-Iscc
+$iscc = if ($Smoke) { 'not needed (-Smoke)' } else { Find-Iscc }
 
 function Run($exe, [string[]]$a) {
     & $exe @a
@@ -51,6 +52,16 @@ $pi = @('-m', 'PyInstaller', '--noconfirm', '--clean')
 # onedir (installer payload)
 Remove-Item Env:TBW_ONEFILE -ErrorAction SilentlyContinue
 Run $py ($pi + @('--distpath', 'packaging\build\dist', '--workpath', 'packaging\build\work', $spec))
+
+if ($Smoke) {
+    # `--json` imports the app, reads no device, shows no window and exits with 2 when no instance is running.
+    $exe = Join-Path $root 'packaging\build\dist\TaskbarBatteryWidget\TaskbarBatteryWidget.exe'
+    $p = Start-Process -FilePath $exe -ArgumentList '--json' -PassThru -WindowStyle Hidden
+    if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'Smoke test: the packaged app did not exit in 60 s' }
+    if ($p.ExitCode -notin 0, 2) { throw "Smoke test: the packaged app exited with $($p.ExitCode)" }
+    Write-Host "Smoke test OK (exit $($p.ExitCode))"
+    return
+}
 
 # onefile (portable)
 $env:TBW_ONEFILE = '1'
