@@ -377,7 +377,7 @@ def test_tray_menu_entries(qapp, tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     t = tray_mod.TrayController(Config(tmp_path / "c.json"))
     texts = [n.label() for n in t._settings.find("logs").children]
-    assert texts == ["Open device log", "Open logs folder", "Detailed log (every minute)",
+    assert texts == ["Open devices log", "Open logs folder", "Detailed log (every minute)",
                      "Open detailed logs folder"]
     t.open_device_log()
     t.open_logs_folder()

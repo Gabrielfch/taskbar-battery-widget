@@ -58,7 +58,7 @@ def test_custom_threshold_and_spanish(tmp_path):
     set_language("es")
     am = AlertManager(make(tmp_path, low_threshold=30))
     [(title, body)] = am.check([dev(30)], 0)
-    assert title == "Batería baja" and "30%" in body
+    assert title == "Batería baja" and "30 %" in body
 
 
 def test_per_device_state(tmp_path):

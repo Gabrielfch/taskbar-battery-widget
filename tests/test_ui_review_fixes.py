@@ -56,7 +56,7 @@ def test_radio_off_moves_bluetooth_to_known_and_shows_line(panel):
 def test_radio_off_spanish():
     assert tr_in("es", "panel_radio_off") == "Bluetooth desactivado"
     m_es = build_panel_model([dev("bt")], (), True, 20, True, lang="es", radio_on=False)
-    assert m_es.known[0].status_text == "Bluetooth apagado"
+    assert m_es.known[0].status_text == "Bluetooth desactivado"
 
 
 def test_tray_set_radio_pushes_to_panel(qapp, tmp_path):

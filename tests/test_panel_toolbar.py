@@ -203,7 +203,7 @@ def test_tray_gear_shows_settings_page_and_keeps_panel(qapp, tmp_path):
     assert [r.rid for r in v.rows().values()] == ["sources", "alerts", "logs", "integrations",
                                                    "start_with_windows",
                                                    "personalization", "overlay", "tutorial", "whats_new"]
-    assert [r._label for r in v.rows().values()] == ["Fuentes", "Alertas", "Registros", "Integraciones",
+    assert [r._label for r in v.rows().values()] == ["Fuentes de datos", "Alertas", "Registros", "Integraciones",
                                                      "Iniciar con Windows",
                                                      "Personalización", "Superposición", "Tutorial", "Novedades"]
     t._panel.close()

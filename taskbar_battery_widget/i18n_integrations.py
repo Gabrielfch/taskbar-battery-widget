@@ -33,16 +33,14 @@ STRINGS = {
     "pt": {
         "int_menu": "Integrações",
         "int_status_json": "Gravar status.json",
-        "int_status_json_tip": "Guarda os níveis de bateria da barra de tarefas num ficheiro que outros programas "
-                               "podem ler (Rainmeter, scripts). Sem endereços nem números de série.",
+        "int_status_json_tip": "Salva os níveis de bateria da barra de tarefas em um arquivo que outros programas podem ler (Rainmeter, scripts). Sem endereços nem números de série.",
         "int_local_api": "API local (só este PC)",
-        "int_local_api_tip": "Disponibiliza os mesmos dados em http://127.0.0.1 para ferramentas como o Home Assistant. "
-                             "Só programas deste PC se podem ligar.",
+        "int_local_api_tip": "Disponibiliza os mesmos dados em http://127.0.0.1 para ferramentas como o Home Assistant. Somente programas deste PC podem se conectar.",
         "int_api_port": "Porta da API",
         "int_copy_url": "Copiar URL da API",
         "int_open_folder": "Abrir pasta do status.json",
         "int_port_busy": "A porta {port} já está em uso. Escolha outra porta.",
-        "int_copied": "URL da API copiado",
+        "int_copied": "URL da API copiada",
     },
     "fr": {
         "int_menu": "Intégrations",
@@ -107,7 +105,7 @@ STRINGS = {
         "int_api_port": "API-Port",
         "int_copy_url": "API-URL kopieren",
         "int_open_folder": "Ordner von status.json öffnen",
-        "int_port_busy": "Port {port} wird bereits verwendet. Wähle einen anderen Port.",
+        "int_port_busy": "Port {port} wird bereits verwendet. Bitte einen anderen Port wählen.",
         "int_copied": "API-URL kopiert",
     },
     "it": {

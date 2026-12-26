@@ -123,9 +123,9 @@ def test_format_remaining(hours, text):
 def test_remaining_label_languages():
     from taskbar_battery_widget.remaining import remaining_label
     assert remaining_label(6, False, "en") == "≈ 6 h left"
-    assert remaining_label(6, False, "es") == "≈ 6 h restantes"
+    assert remaining_label(6, False, "es") == "≈ 6 h de autonomía"
     assert remaining_label(2 / 3, True, "en") == "full in ≈ 40 min"
-    assert remaining_label(2 / 3, True, "es") == "lleno en ≈ 40 min"
+    assert remaining_label(2 / 3, True, "es") == "llena en ≈ 40 min"
 
 
 def dev(battery=50, charging=False, **kw):
@@ -152,7 +152,7 @@ def test_panel_row_shows_remaining():
     m = build_panel_model([dev(50)], (), True, 20, True, lang="en", rates=rates)
     assert m.connected[0].status_text == "OK · ≈ 10 h left"
     m = build_panel_model([dev(50, True)], (), True, 20, True, lang="es", rates=rates)
-    assert m.connected[0].status_text == "Cargando · lleno en ≈ 2 h"
+    assert m.connected[0].status_text == "Cargando · llena en ≈ 2 h"
     m = build_panel_model([dev(50)], (), True, 20, True, lang="en")
     assert m.connected[0].status_text == "OK"
     m2 = build_panel_model([dev(50)], (), True, 20, True, lang="en", rates=rates)

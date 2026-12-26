@@ -84,7 +84,7 @@ def test_decimal_separator(lang, expected):
 
 @pytest.mark.parametrize("lang,dur,short,rem", [
     ("en", "1 d 4 h", "5 h 30 min", "≈ 6 h left"),
-    ("fr", "1 j 4 h", "5 h 30 min", "≈ 6 h restantes"),
+    ("fr", "1 j 4 h", "5 h 30 min", "≈ 6 h d'autonomie"),
     ("ru", "1 д 4 ч", "5 ч 30 мин", "осталось ≈ 6 ч"),
     ("zh", "1 天 4 小时", "5 小时 30 分钟", "剩余 ≈ 6 小时"),
     ("ja", "1 日 4 時間", "5 時間 30 分", "残り ≈ 6 時間")])

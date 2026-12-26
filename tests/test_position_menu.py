@@ -40,7 +40,7 @@ def test_tree_en_and_es(qapp, tmp_path):
                            "Reset position"]
     assert [o.label for o in t._settings.find("placement").options()] == [
         "Taskbar, right", "Taskbar, left", "Floating (draggable)"]
-    assert opts(t, "placement")["left"].tip == "Needs centred Windows icons"
+    assert opts(t, "placement")["left"].tip == "Needs centered Windows icons"
     assert opts(t, "placement")["floating"].tip == "Drag it to any corner or edge"
     set_language("es")
     t2 = TrayController(Config(tmp_path / "d.json"))
@@ -50,8 +50,9 @@ def test_tree_en_and_es(qapp, tmp_path):
     assert [o.label for o in t2._settings.find("placement").options()] == [
         "Barra de tareas, derecha", "Barra de tareas, izquierda", "Flotante (arrastrable)"]
     assert [o.label for o in t2._settings.find("float_anchor").options()] == [
-        "Arriba izquierda", "Arriba centro", "Arriba derecha", "Centro izquierda", "Centro derecha",
-        "Abajo izquierda", "Abajo centro", "Abajo derecha"]
+        "Arriba a la izquierda", "Arriba en el centro", "Arriba a la derecha", "Centro a la izquierda",
+        "Centro a la derecha",
+        "Abajo a la izquierda", "Abajo en el centro", "Abajo a la derecha"]
     assert opts(t2, "placement")["left"].tip == "Requiere los iconos de Windows centrados"
 
 
@@ -169,11 +170,11 @@ def test_left_fallback_label_and_warning(qapp, tmp_path, monkeypatch):
     placement = t._settings.find("placement")
     monkeypatch.setattr(taskbar, "taskbar_icons_centered", lambda: False)
     left = opts(t, "placement")["left"]
-    assert left.label == "Taskbar, left (needs centred icons)" and left.enabled
+    assert left.label == "Taskbar, left (needs centered icons)" and left.enabled
     placement.set("left")
     placement.set("right")
     placement.set("left")
-    assert len(shown) == 2 and "centred" in shown[0]        # every explicit pick, not once per session
+    assert len(shown) == 2 and "centered" in shown[0]        # every explicit pick, not once per session
     monkeypatch.setattr(taskbar, "taskbar_icons_centered", lambda: True)
     assert opts(t, "placement")["left"].label == "Taskbar, left"
     placement.set("left")
@@ -208,4 +209,4 @@ def test_placement_warning_once(qapp, tmp_path):
     t.show_placement_warning("left_needs_centered_icons")
     t.show_placement_warning("left_needs_centered_icons")
     t.show_placement_warning("other")
-    assert shown == ["The left position needs centred Windows icons; the right one is used instead."]
+    assert shown == ["The left position needs centered Windows icons; the right one is used instead."]

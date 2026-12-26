@@ -76,7 +76,7 @@ BlackShark V2 Pro 2.4 GHz dongle; it is reported to reset when the dongle is unp
   download and install a new release after signature and SHA-256 verification; portable/source copies only open the release page.
 - Logs in `%LOCALAPPDATA%\TaskbarBatteryWidget\logs` (`app.log` for the app, `TBW_DEBUG=1` for debug level;
   `devices.log` with connect/disconnect/battery/charging/low events per device; both rotate at 1 MB x 3 and
-  never contain MAC addresses or serial numbers). Tray menu: *Open device log* / *Open logs folder*.
+  never contain MAC addresses or serial numbers). Tray menu: *Open devices log* / *Open logs folder*.
 - Last known value: a disconnected device (or one that reports no level) keeps its last battery reading,
   dimmed, with "Disconnected · last value 56% 2 h ago" on the hover card; it never triggers low-battery alerts.
   Stored in `%LOCALAPPDATA%\TaskbarBatteryWidget\last_known.json` (max. 200 devices, purged after 90 days).
@@ -111,7 +111,7 @@ BlackShark V2 Pro 2.4 GHz dongle; it is reported to reset when the dongle is unp
   into *Taskbar pills* and *App*, and the colour and icon-style lists show a preview of each option.
 - Pill options (*Settings ▸ Personalization ▸ Taskbar pills*), applied at once: *Text weight* (regular,
   semibold — the default — or bold), *Show the % sign*, *Show device names* (cut at 12 characters), *Show the
-  charge bar*, *Colour the text by level* (when off, only the bar and icon are coloured) and *Dividers between
+  charge bar*, *Color the text by level* (when off, only the bar and icon are coloured) and *Dividers between
   devices* (Transparent style only). The defaults keep the usual look.
 - Aliases: the pencil on a device row renames it (Enter saves, Esc cancels, empty restores the original name).
   Aliases are stored by device, so logs and statistics keep their history.
