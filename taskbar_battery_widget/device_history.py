@@ -402,8 +402,11 @@ class DeviceHistory:
         b, chg = int(d.battery), bool(d.charging)
         idle = bool(getattr(d, "idle", False))
         ts = now
-        if idle and d.updated is not None:
-            ts = min(now, float(d.updated))
+        if idle:                            # an old value: its timestamp must not look newer than it is
+            if d.updated is not None:
+                ts = min(now, float(d.updated))
+            elif ent["ts"] is not None:
+                ts = ent["ts"]
         if (ent["battery"], ent["charging"]) != (b, chg):
             self._dirty = True
         if ent["ts"] is None or ts > ent["ts"]:

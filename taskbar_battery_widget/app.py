@@ -13,6 +13,8 @@ from pathlib import Path
 from PySide6.QtCore import QLockFile, QObject, QPoint, QRect, QTimer
 from PySide6.QtWidgets import QApplication
 
+from . import visibility
+
 log = logging.getLogger(__name__)
 
 THEME_REFRESH_MS = 5000
@@ -185,6 +187,49 @@ def full_device_list(history, devices, cfg, now: float) -> list:
 
 def apply_ui_settings(widget, cfg, raw, on_devices) -> None:
     """Visibility / recording changed: re-filter and redraw from the last scan, no device rescan."""
+def listed_devices(history, devices, cfg, now: float) -> list:
+    """full_device_list with the user's names (history and logs keep the real ones)."""
+    from .aliases import apply_aliases, get_aliases
+    return apply_aliases(full_device_list(history, devices, cfg, now), get_aliases(cfg))
+
+
+def check_alerts(alerts, tray, devices, cfg) -> None:
+    """Run the alerts over the visible devices and show their notices. Never raises."""
+    try:
+        for title, body in alerts.check(visibility.visible_devices(devices, cfg), time.time()):
+            tray.notify(title, body, on_click=tray.open_panel)
+    except Exception:
+        log.exception("alert check/notify failed")
+
+
+HEARTBEAT_MIN_S = 60.0
+
+
+class Heartbeat:
+    """Keeps the history timestamps and the alerts moving while the readings do not change (the monitor only
+    publishes changes). `record(raw)` returns the listed devices, `alert(devices)` checks them."""
+
+    def __init__(self, record, alert, clock=time.monotonic):
+        self._record = record
+        self._alert = alert
+        self._clock = clock
+        self._last: float | None = None
+
+    def mark(self) -> None:
+        """The history and alerts have just been updated by another path."""
+        self._last = self._clock()
+
+    def beat(self, raw) -> None:
+        """A scan confirmed `raw` (monitor.cycle_done): update at most once per HEARTBEAT_MIN_S."""
+        if not raw or (self._last is not None and self._clock() - self._last < HEARTBEAT_MIN_S):
+            return
+        self.mark()
+        try:
+            self._alert(self._record(list(raw)))
+        except Exception:
+            log.exception("periodic history/alert update failed")
+
+
     if raw:
         on_devices(list(raw))
     else:
@@ -321,7 +366,6 @@ def main() -> int:
 
     from . import taskbar
     from .alerts import AlertManager
-    from .aliases import apply_aliases, get_aliases
     from .config import Config
     from .detail_log import DetailLogger
     from .device_history import DeviceHistory
@@ -329,7 +373,6 @@ def main() -> int:
     from .remaining import RemainingEstimator
     from .stats_window import StatsWindows
     from .tray import TrayController, apply_appearance
-    from .visibility import visible_devices
     from .widget import TaskbarWidget
 
     from . import startup
@@ -396,14 +439,17 @@ def main() -> int:
 
     def on_devices(devices) -> None:
         raw[:] = devices
+    heartbeat = Heartbeat(lambda devs: listed_devices(history, devs, cfg, time.time()),
+                          lambda devs: check_alerts(alerts, tray, devs, cfg))
+
         try:
             from .hidpp import take_absorbed_map
             from .stale_links import drop_stale_wired
             drop_stale_wired(history, cfg, take_absorbed_map(), devices)
         except Exception:
             log.exception("could not drop the stale wired entry")
-        devices = apply_aliases(full_device_list(history, devices, cfg, time.time()),
-                                get_aliases(cfg))      # history/logs keep the real names
+        devices = listed_devices(history, devices, cfg, time.time())
+        heartbeat.mark()
         latest[:] = devices
         detail_driver.set_devices(devices)
         push_rates()
@@ -415,11 +461,7 @@ def main() -> int:
         except Exception:
             log.exception("overlay update failed")
         integrations.update(devices, estimator.rates())
-        try:
-            for title, body in alerts.check(visible_devices(devices, cfg), time.time()):
-                tray.notify(title, body, on_click=tray.open_panel)
-        except Exception:
-            log.exception("alert check/notify failed")
+        check_alerts(alerts, tray, devices, cfg)
 
     def on_radio(on: bool) -> None:
         widget.set_radio(on)
@@ -439,6 +481,7 @@ def main() -> int:
     monitor.devices_changed.connect(on_devices)
     monitor.radio_changed.connect(on_radio)
     tray.refresh_requested.connect(monitor.refresh)
+    monitor.cycle_done.connect(lambda: heartbeat.beat(raw))
     tray.settings_changed.connect(on_settings)
     tray.ui_settings_changed.connect(lambda: apply_ui_settings(widget, cfg, raw, on_devices))
     tray.ui_settings_changed.connect(integrations.sync)        # file / server toggled in Settings

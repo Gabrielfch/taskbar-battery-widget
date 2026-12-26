@@ -32,7 +32,9 @@ class DeviceMonitor(QObject):
     _devices_ready = Signal(list)
     _radio_ready = Signal(bool)
     _wake_hint_ready = Signal()
+    _cycle_ready = Signal()
 
+    cycle_done = Signal()            # a cycle ended with fresh readings and nothing new to publish (UI thread)
     razer_wake_hint = Signal()       # a Razer dongle is silent and `razer_dongle_wake` is off (UI thread)
 
     def __init__(self, parent=None, use_watchers: bool = True, cfg=None, wireless_scan=None):
@@ -47,6 +49,7 @@ class DeviceMonitor(QObject):
         self._devices_ready.connect(self._on_devices)
         self._radio_ready.connect(self._on_radio)
         self._wake_hint_ready.connect(self._on_wake_hint)
+        self._cycle_ready.connect(self._on_cycle_done)
         self._thread: threading.Thread | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._wake: asyncio.Event | None = None
@@ -104,6 +107,10 @@ class DeviceMonitor(QObject):
     @Slot(list)
     def _on_devices(self, devices):
         self.devices_changed.emit(devices)
+
+    @Slot()
+    def _on_cycle_done(self):
+        self.cycle_done.emit()
 
     @Slot()
     def _on_wake_hint(self):
@@ -339,14 +346,19 @@ class DeviceMonitor(QObject):
         bt = self._earbuds(bt)
         cached = self._filter_sources(self._last_wireless)
         first = wireless.merge_devices(bt, cached)              # Bluetooth first, never wait on HID
-        if self._signature(first) != self._last_sig:
+        published = self._signature(first) != self._last_sig
+        if published:
             self._publish(first)
         if not (self._wireless_enabled() or self._bluetooth_enabled()):
             return
+        previous = self._last_wireless
         extra = await self._scan_wireless()
         devices = wireless.merge_devices(bt, extra)
         if self._signature(devices) != self._last_sig:
             self._publish(devices)
+        elif (not published and fresh and self._last_wireless is not previous     # a scan that failed or hung
+              and not self._stopping):                                            # keeps the previous list
+            self._cycle_ready.emit()
 
     # ---- watchers (best effort; polling is the fallback) --------------------------------
     async def _setup_watchers(self):
