@@ -105,6 +105,7 @@ class TrayController(QObject):
         self._tray = QSystemTrayIcon(self)
         self._panel = None
         self._about = None
+        self._report = None            # device report window
         self._release = None            # newer release found by the automatic check, if any
         self._screen_lister = None      # () -> [(monitor key, label)], set by the app
         self._warned_placement = set()  # warning reasons already shown this session
@@ -138,6 +139,8 @@ class TrayController(QObject):
     def hide(self) -> None:
         if self._about is not None:
             self._about.shutdown()
+        if self._report is not None:
+            self._report.shutdown()
         self._tray.hide()
 
     # ---- about / updates
@@ -146,9 +149,18 @@ class TrayController(QObject):
         if self._about is None:
             self._about = AboutDialog(self._cfg, release=self._release)
             self._about.quit_requested.connect(self.quit_requested.emit)
+            self._about.device_report_requested.connect(self.open_device_report)
         self._about.show()
         self._about.raise_()
         self._about.activateWindow()
+
+    def open_device_report(self) -> None:
+        from .device_report_dialog import DeviceReportDialog
+        if self._report is None:
+            self._report = DeviceReportDialog(self._cfg)
+        self._report.show()
+        self._report.raise_()
+        self._report.activateWindow()
 
     # ---- tutorial / what's new
     def open_tutorial(self) -> None:
@@ -195,6 +207,7 @@ class TrayController(QObject):
             list_screens=self._list_screens,
             open_custom_icons=self.open_custom_icons,
             open_tutorial=lambda: self.open_tutorial(), open_whats_new=lambda: self.open_whats_new(),
+            open_device_report=lambda: self.open_device_report(),
             set_floating_anchor=self._set_floating_anchor, current_key=self._current_key,
             icons_centered=self._icons_centered, monitor_has_taskbar=self._monitor_has_taskbar,
             set_integration_option=self._set_integration_option, copy_api_url=self.copy_api_url,
@@ -278,12 +291,15 @@ class TrayController(QObject):
 
     def _set_language(self, lang: str) -> None:
         """Change the UI language live. Panel, Settings pages, pill tooltips and tray tooltip are redone
-        now; an already open About / statistics window keeps its language until it is reopened."""
+        now; an already open About / report / statistics window keeps its language until it is reopened."""
         self._cfg.set("language", lang)
         i18n.apply_language_setting(lang)
         if self._about is not None and not self._about.isVisible():
             self._about.deleteLater()
             self._about = None
+        if self._report is not None and not self._report.isVisible():
+            self._report.deleteLater()
+            self._report = None
         if self._panel is not None:
             self._panel.retranslate()
         self._update_icon()

@@ -117,6 +117,10 @@ def _read_status(info, transport, deadline, cancel, enable_bt_extended, handle_f
         return _listen(h, transport, deadline, cancel)[0]
 
 
+def _collection_ok(i) -> bool:
+    return i.usage_page == GAMEPAD_PAGE and i.usage == GAMEPAD_USAGE
+
+
 def read_dualsense(infos, deadline: float, cancel: threading.Event | None = None,
                    enable_bt_extended: bool = True, handle_factory=None) -> list[Device]:
     """Read every DualSense in `infos`. Never raises."""
@@ -132,7 +136,7 @@ def read_dualsense(infos, deadline: float, cancel: threading.Event | None = None
         for i in sorted(sony, key=lambda x: x.path):
             if cancel is not None and cancel.is_set() or time.monotonic() >= deadline:
                 break
-            if i.usage_page != GAMEPAD_PAGE or i.usage != GAMEPAD_USAGE:
+            if not _collection_ok(i):
                 continue
             nth = rank.get(i.pid, 0)
             rank[i.pid] = nth + 1

@@ -41,7 +41,8 @@ def make(**kw):
 SETTINGS_TREE = {
     "sources": {"wireless_enabled", "bluetooth_enabled", "razer_dongle_wake", "beta_readers"},
     "alerts": {"notifications_enabled", "full_charge_alert", "low_threshold", "stepped_alerts", "unplug_reminder_pct"},
-    "logs": {"open_device_log", "open_logs_folder", "detail_log_enabled", "open_detail_folder"},
+    "logs": {"open_device_log", "open_logs_folder", "detail_log_enabled", "open_detail_folder",
+             "device_report"},
     "personalization": {"app_theme", "pill_style", "palette", "icon_style", "custom_icons", "animations", "position",
                         "panel_size", "ui_scale", "language", "hdr_pills", "hdr_app", "pill_font_weight",
                         "pill_percent_sign", "pill_show_names", "pill_show_bar", "pill_color_text", "pill_separators"},
@@ -69,7 +70,7 @@ def test_settings_tree_structure():
              Choice: {"low_threshold", "unplug_reminder_pct", "app_theme", "pill_style", "palette", "icon_style", "animations", "placement", "float_anchor", "monitor", "fullscreen_placement",
                        "panel_size", "ui_scale", "language", "pill_font_weight", "overlay_hotkey", "overlay_seconds", "local_api_port",
                       "overlay_corner"},
-             Action: {"open_device_log", "open_logs_folder", "open_detail_folder", "custom_icons",
+             Action: {"open_device_log", "open_logs_folder", "open_detail_folder", "device_report", "custom_icons",
                       "reset_position", "tutorial", "whats_new", "open_status_folder", "copy_api_url"},
              Notice: {"overlay_in_use", "int_port_busy"}}
     for kind, ids in kinds.items():

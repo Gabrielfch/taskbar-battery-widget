@@ -1867,9 +1867,9 @@ def _merge_feature_strings() -> None:
 
     Each module is merged into the tables above; a key may not be defined twice.
     """
-    from . import i18n_alerts, i18n_earbuds, i18n_integrations, i18n_overlay
+    from . import i18n_alerts, i18n_earbuds, i18n_integrations, i18n_overlay, i18n_report
 
-    for mod in (i18n_alerts, i18n_overlay, i18n_integrations, i18n_earbuds):
+    for mod in (i18n_alerts, i18n_overlay, i18n_integrations, i18n_earbuds, i18n_report):
         for lang, table in mod.STRINGS.items():
             target = _TABLES.get(lang)
             if target is None:

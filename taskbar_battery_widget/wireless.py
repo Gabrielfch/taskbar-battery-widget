@@ -6,6 +6,7 @@ import logging
 import sys
 import threading
 import time
+from dataclasses import dataclass
 
 from .hid_win import GuardedCall
 from .models import Device
@@ -42,6 +43,14 @@ TOTAL_BUDGET_S = 3.5
 
 _cache: dict[str, tuple[Device, float]] = {}
 _lock = threading.Lock()                # guards _cache / _last_present (short critical sections)
+@dataclass(frozen=True)
+class ReaderOutcome:
+    """How one reader ended in the latest scan (device report)."""
+    status: str                         # "ok" | "timeout" | "error" | "hung" (previous call still stuck)
+    devices: tuple[Device, ...] = ()    # what it read, before the cache and the link filter
+
+
+_last_scan: tuple[float, dict[str, ReaderOutcome]] | None = None    # (monotonic end, reader -> outcome)
 _scan_gate = threading.Lock()           # serialises scans; a busy gate means "use the cache"
 _last_present: set[str] = set()         # dongles seen by the last conclusive enumeration
 _last_present_ts = 0.0
@@ -357,6 +366,15 @@ def _snapshot(now: float, present: set[str] | None = None) -> list[Device]:
         return _filter_links(out)
 
 
+def last_scan() -> tuple[float, dict[str, ReaderOutcome]] | None:
+    """(age in seconds, reader name -> outcome) of the latest complete scan; None before the first. No I/O."""
+    with _lock:
+        if _last_scan is None:
+            return None
+        ts, outcomes = _last_scan
+        return max(0.0, time.monotonic() - ts), dict(outcomes)
+
+
 def cached_devices() -> list[Device]:
     """Recent cached wireless devices (used when a scan cannot run or overran)."""
     return _snapshot(time.monotonic())
@@ -424,7 +442,7 @@ def _headsets_runner(core: GuardedCall, logi_infos, t_end: float, cancel: thread
 
 
 def _scan_locked() -> list[Device]:
-    global _last_present, _last_present_ts
+    global _last_present, _last_present_ts, _last_scan
     cancel = threading.Event()
     beta = _beta
     dongles, bluetooth = _hid_enabled, _bluetooth
@@ -455,6 +473,8 @@ def _scan_locked() -> list[Device]:
     if not core_present and prev_core and now - prev_ts <= CACHE_TTL_S:
         core_present, carried = prev_core, True      # still empty: keep cached values until their TTL
     if not (dongles or bluetooth):          # every source off
+        with _lock:
+            _last_scan = None
         return []
 
     bt_ext = _dualsense_bt_extended
@@ -463,6 +483,7 @@ def _scan_locked() -> list[Device]:
     t_end = min(now + VENDOR_BUDGET_S, t_hard)
     calls: list[tuple[GuardedCall, threading.Event]] = []
     named: dict[str, GuardedCall] = {}
+    outcomes: dict[str, ReaderOutcome] = {}
 
     def add(name, vids, fn, source, own_cancel=None):
         """Start fn(matching infos) guarded when at least one HID matches `vids` (None: always)."""
@@ -475,6 +496,8 @@ def _scan_locked() -> list[Device]:
             if c:
                 calls.append((c, ev))
                 named[name] = c
+            else:
+                outcomes[name] = ReaderOutcome("hung")
         except Exception:
             log.exception("%s scan failed", name)
 
@@ -590,16 +613,23 @@ def _scan_locked() -> list[Device]:
             _last_present_ts = now
 
     fresh: list[Device] = []
+    reader_of = {id(c): name for name, c in named.items()}
     for c, ev in calls:
+        name = reader_of[id(c)]
         if not c.wait(t_end - time.monotonic()):
             ev.set()                        # drop the late result and stop its requests
+            outcomes[name] = ReaderOutcome("timeout")
             log.warning("wireless vendor scan %s overran its %.1f s budget; result dropped",
                         getattr(getattr(c, "_thread", None), "name", "?"), t_end - now)
         elif c.error is not None:
+            outcomes[name] = ReaderOutcome("error")
             log.error("wireless vendor scan failed: %r", c.error)
         else:
-            fresh += list(c.value or [])
+            got = list(c.value or [])
+            outcomes[name] = ReaderOutcome("ok", tuple(copy.copy(d) for d in got))
+            fresh += got
     with _lock:
+        _last_scan = (time.monotonic(), outcomes)
         if "logitech" in named:                 # a USB entry merged into its receiver entry must not
             from .hidpp import take_absorbed_ids    # linger as an idle ghost from the cache
             for gone in take_absorbed_ids():
@@ -626,8 +656,9 @@ def scan_wireless() -> list[Device]:
 
 
 def reset_cache() -> None:
-    global _last_present, _last_present_ts
+    global _last_present, _last_present_ts, _last_scan
     with _lock:
+        _last_scan = None
         _cache.clear()
         _last_present = set()
         _last_present_ts = 0.0

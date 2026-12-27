@@ -313,11 +313,13 @@ class HidHandle:
     read() returns None on timeout and raises OSError on a permanent failure. close() cancels any
     pending overlapped read and waits for the cancellation before the event/file handles are freed.
     """
+    listen_only = False
 
-    def __init__(self, path: str, in_len: int = 64, feature_only: bool = False):
+    def __init__(self, path: str, in_len: int = 64, feature_only: bool = False, listen_only: bool = False):
         self.path = path
         self._in_len = in_len
         self.feature_only = feature_only
+        self.listen_only = listen_only          # read() only: opened without write access, sends nothing
         self._lock = threading.RLock()          # serialises handle operations against close()
         self._closing = False
         self._pending = False
@@ -325,7 +327,7 @@ class HidHandle:
         self._rbuf = None
         # feature_only: query-only access (0). Windows refuses read/write opens of mouse/keyboard
         # collections (the system holds them), but HidD_Get/SetFeature work on a 0-access handle.
-        access = 0 if feature_only else GENERIC_READ | GENERIC_WRITE
+        access = 0 if feature_only else GENERIC_READ if listen_only else GENERIC_READ | GENERIC_WRITE
         self._h = _open_raw(path, access, True)
         if self._h is None:
             raise OSError(f"cannot open HID path {redact_path(path)}")
@@ -381,8 +383,13 @@ class HidHandle:
             raise OSError("HID handle opened for feature reports only")
         return self._live()
 
+    def _refuse_if_listening(self) -> None:
+        if self.listen_only:
+            raise OSError("HID handle opened for listening only")
+
     def write(self, data: bytes, timeout_ms: int = 1000) -> bool:
         """Send an output report (first byte = report id). True only if every byte was written."""
+        self._refuse_if_listening()
         with self._lock:
             h = self._live_rw()
             buf = ctypes.create_string_buffer(bytes(data), len(data))
@@ -440,12 +447,14 @@ class HidHandle:
             pass
 
     def set_feature(self, data: bytes) -> bool:
+        self._refuse_if_listening()
         with self._lock:
             h = self._live()
             buf = ctypes.create_string_buffer(bytes(data), len(data))
             return _ok(_hid.HidD_SetFeature(h, buf, len(data)))
 
     def get_feature(self, report_id: int, length: int) -> bytes | None:
+        self._refuse_if_listening()
         with self._lock:
             h = self._live()
             buf = ctypes.create_string_buffer(length)
@@ -456,6 +465,7 @@ class HidHandle:
 
     def get_input_report(self, report_id: int, length: int) -> bytes | None:
         """Fetch the current input report over the control pipe (HidD_GetInputReport)."""
+        self._refuse_if_listening()
         with self._lock:
             h = self._live()
             buf = ctypes.create_string_buffer(length)

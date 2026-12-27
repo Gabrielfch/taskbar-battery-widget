@@ -167,6 +167,11 @@ def _read_one(info, deadline: float, cancel, handle_factory):
     return _device(info, name, int(res))
 
 
+def _collection_ok(i) -> bool:
+    return (i.usage_page == VENDOR_PAGE and i.usage == 1
+            and i.in_len == REPORT_LEN and i.out_len >= REPORT_LEN)
+
+
 def read(infos, deadline: float, cancel: threading.Event | None = None,
          handle_factory=None) -> list[Device]:
     """Read every Audeze Maxwell dongle in `infos`. Never raises."""
@@ -180,8 +185,7 @@ def read(infos, deadline: float, cancel: threading.Event | None = None,
                         key=lambda x: x.path):
             if cancel is not None and cancel.is_set() or time.monotonic() >= deadline:
                 break
-            if i.pid in done or i.usage_page != VENDOR_PAGE or i.usage != 1 \
-                    or i.in_len != REPORT_LEN or i.out_len < REPORT_LEN:
+            if i.pid in done or not _collection_ok(i):
                 continue
             try:
                 dev = _read_one(i, min(deadline, time.monotonic() + DEVICE_BUDGET_S), cancel,

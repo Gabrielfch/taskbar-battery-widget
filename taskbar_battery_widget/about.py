@@ -136,6 +136,7 @@ class _Badge(QLabel):
 
 class AboutDialog(QDialog):
     quit_requested = Signal()
+    device_report_requested = Signal()
 
     def __init__(self, cfg, parent=None, release: updater.Release | None = None):
         super().__init__(parent)
@@ -266,7 +267,13 @@ class AboutDialog(QDialog):
         self.copy_button.clicked.connect(self.copy_tech_info)
         root.addWidget(cap2)
         root.addWidget(self.tech_edit)
-        root.addWidget(self.copy_button, 0, Qt.AlignmentFlag.AlignRight)
+        self.report_button = QPushButton(tr("rep_menu"))
+        self.report_button.clicked.connect(self.device_report_requested)
+        copy_row = QHBoxLayout()
+        copy_row.addStretch(1)
+        copy_row.addWidget(self.report_button)
+        copy_row.addWidget(self.copy_button)
+        root.addLayout(copy_row)
 
         sep = QFrame()
         sep.setFrameShape(QFrame.Shape.HLine)
@@ -329,7 +336,8 @@ class AboutDialog(QDialog):
         root.addLayout(close_row)
 
         self.setTabOrder(self.logs_button, self.tech_edit)
-        self.setTabOrder(self.tech_edit, self.copy_button)
+        self.setTabOrder(self.tech_edit, self.report_button)
+        self.setTabOrder(self.report_button, self.copy_button)
         self.setTabOrder(self.copy_button, self.check_button)
 
     # ------------------------------------------------------------------ simple actions

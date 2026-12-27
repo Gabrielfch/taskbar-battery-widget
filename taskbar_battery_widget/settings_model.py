@@ -60,6 +60,7 @@ class SettingsCallbacks:
     copy_api_url: Callable[[], None] = lambda: None                 # local API URL to the clipboard
     open_status_folder: Callable[[], None] = lambda: None           # folder that holds status.json
     api_busy: Callable[[], bool] = lambda: False                    # the local API port could not be bound
+    open_device_report: Callable[[], None] = lambda: None          # device report window
 
 
 # ------------------------------------------------------------------ nodes
@@ -351,6 +352,8 @@ def build_settings_model(cfg, cb: SettingsCallbacks) -> SettingsModel:
         Action(id="open_logs_folder", label_key="open_logs_folder", run=lambda: cb.open_logs_folder()),
         cfg_toggle("detail_log_enabled", "detail_log"),
         Action(id="open_detail_folder", label_key="open_detail_folder", run=lambda: cb.open_detail_folder()),
+        Action(id="device_report", label_key="rep_menu", run=lambda: cb.open_device_report(),
+               keywords=("issue", "bug", "missing", "diagnostics", "hid", "support")),
     ])
 
     def startup_state() -> bool:

@@ -52,7 +52,11 @@ The contents of the logs, including the detailed device logs, never contain MAC 
 your user name.
 
 Turning a source off in *Settings > Sources* (*2.4 GHz and USB* or *Bluetooth*) means the devices of that
-source are not queried at all: they are not opened or read, not just hidden.
+source are not queried at all: they are not opened or read, not just hidden. (A device report you create
+yourself still lists the USB/HID interfaces Windows knows, without reading the devices.)
+
+A *device report* (see [Compatibility](#compatibility)) is created only when you ask for it, shown to you first,
+saved only where you choose and never sent by the app.
 
 ## Safety
 Device readers send only read/query commands from a fixed whitelist; they never change device settings or
@@ -156,6 +160,8 @@ BlackShark V2 Pro 2.4 GHz dongle; it is reported to reset when the dongle is unp
   - **Time left**: recording devices show "≈ 6 h left" (or "full in ≈ 40 min" while charging) in the panel
     and on the hover card, estimated from the last 7 days of their log (needs at least 6 h of discharge and a
     10 % drop).
+- Device report (*About* or *Settings ▸ Logs ▸ Create device report…*): a text file to attach to an issue when a
+  device is missing or shows a wrong value; see [Compatibility](#compatibility).
 - Full-charge notification (*Settings ▸ Alerts ▸ Notify when fully charged*, on by default): once per charge,
   when a device reaches 100 % (or stops charging at 99 % or more).
 - Per-device low-battery threshold (right-click a device row in the panel ▸ *Low-battery alert…*); the red pill and
@@ -335,6 +341,13 @@ on real hardware · 🧪 beta reader, **off by default**: runs only when *Settin
 > **Tell us which devices work and which don't.** Open a
 > [Device report](https://github.com/Gabrielfch/taskbar-battery-widget/issues/new?template=device_report.yml)
 > and say whether the device **works**, shows a **wrong value**, or is **not shown** at all.
+>
+> If it is not shown or the value is wrong, attach the file from *About ▸ Create device report…* (also in
+> *Settings ▸ Logs*). It lists the app and Windows versions, the HID interfaces (VID:PID, product name, usages,
+> report lengths), which reader handles each one and its result, and the paired Bluetooth devices by type only.
+> Optionally it listens for 25 seconds to what the devices send on their manufacturer channels, never to keyboard
+> or mouse channels. It sends no commands to the devices and leaves out MAC addresses, serial numbers, HID paths
+> and your user name. You can read and edit the text before saving it.
 
 No vendor software (Synapse, G HUB, NGENUITY…) is needed; it may stay open at the same time. Every reader
 only sends read/query commands from a fixed whitelist; a device that doesn't answer keeps its last value

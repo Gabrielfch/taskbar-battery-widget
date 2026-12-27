@@ -125,6 +125,11 @@ def _read_one(info, model: Model, deadline: float, cancel, handle_factory) -> De
                   charging=res[2], link=model.link, source="hid")
 
 
+def _collection_ok(model: Model, i) -> bool:
+    return (i.usage_page == VENDOR_PAGE and i.usage == model.usage
+            and i.in_len == REPORT_LEN and i.out_len == REPORT_LEN)
+
+
 def read(infos, deadline: float, cancel: threading.Event | None = None,
          handle_factory=None) -> list[Device]:
     """Read every known Jabra dongle / USB headset in `infos`. Never raises."""
@@ -139,8 +144,7 @@ def read(infos, deadline: float, cancel: threading.Event | None = None,
             if cancel is not None and cancel.is_set() or time.monotonic() >= deadline:
                 break
             model = MODELS[i.pid]
-            if i.pid in done or i.usage_page != VENDOR_PAGE or i.usage != model.usage \
-                    or i.in_len != REPORT_LEN or i.out_len != REPORT_LEN:
+            if i.pid in done or not _collection_ok(model, i):
                 continue
             try:
                 dev = _read_one(i, model, min(deadline, time.monotonic() + DEVICE_BUDGET_S),

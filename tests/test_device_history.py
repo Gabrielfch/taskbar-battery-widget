@@ -11,7 +11,7 @@ from taskbar_battery_widget import device_history as dh
 from taskbar_battery_widget import widget as w
 from taskbar_battery_widget.alerts import AlertManager
 from taskbar_battery_widget.config import Config
-from taskbar_battery_widget.i18n import set_language
+from taskbar_battery_widget.i18n import set_language, tr
 from taskbar_battery_widget.models import Device, visibility_key
 from taskbar_battery_widget.popup import build_popup_content
 
@@ -378,7 +378,7 @@ def test_tray_menu_entries(qapp, tmp_path, monkeypatch):
     t = tray_mod.TrayController(Config(tmp_path / "c.json"))
     texts = [n.label() for n in t._settings.find("logs").children]
     assert texts == ["Open devices log", "Open logs folder", "Detailed log (every minute)",
-                     "Open detailed logs folder"]
+                     "Open detailed logs folder", tr("rep_menu")]
     t.open_device_log()
     t.open_logs_folder()
     assert opened[0].endswith("devices.log") and opened[1].endswith("logs")

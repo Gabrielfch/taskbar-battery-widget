@@ -291,6 +291,11 @@ def _collection_ok(m: Model, i) -> bool:
     return i.in_len == m.in_len and i.out_len == m.out_len
 
 
+def _flight_ok(i) -> bool:
+    """Cloud Flight: the exact collection its reader opens."""
+    return i.usage_page == VENDOR_PAGE and i.in_len == REPORT_LEN and i.out_len == REPORT_LEN
+
+
 def _fallback_ok(m: Model, i) -> bool:
     """Alpha only: any vendor collection big enough for its 31-byte reports (the exact one is a guess)."""
     return m.key == "alpha" and i.usage_page >= 0xFF00 and i.out_len >= 31 and i.in_len >= 8
@@ -342,8 +347,7 @@ def read_hyperx(infos, deadline: float, cancel: threading.Event | None = None,
                 continue
             m = None
             if i.vid == HYPERX_VID and i.pid in HYPERX_PIDS:     # Cloud Flight
-                if i.usage_page != VENDOR_PAGE or i.in_len != REPORT_LEN \
-                        or i.out_len != REPORT_LEN:
+                if not _flight_ok(i):
                     continue
             else:
                 m = _model_for(i)

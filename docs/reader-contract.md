@@ -123,3 +123,17 @@ Rules
   it would flicker to nothing. Two connected devices of the same family are not guessed.
 - Fast Pair data always wins. When Windows already reports a level for the device it is kept (battery and
   charging); the advert then only adds the left / right / case parts, and fills the level only when Windows has none.
+
+## Device report (`device_report.py`, `reader_match.py`)
+- Created only on the user's request. It sends NO request of any kind: the inventory reads HID descriptors on
+  query-only handles (`hid_win.enumerate_hid`), and the reader results are those of the latest ordinary scan
+  (`wireless.last_scan`).
+- Optional listening: input reports of vendor-defined collections (usage page >= `0xFF00`), on handles opened
+  with `HidHandle(listen_only=True)` (no write access; `write`, `set_feature`, `get_feature` and
+  `get_input_report` raise). Never keyboard, mouse or other standard collections, the QMK console (`0xFF31/0x74`)
+  or Logitech HID++ (replies may carry a unit id), nor a source that is switched off.
+- Some keyboards repeat keystrokes in a vendor collection: contents are kept without order or time, and dropped
+  once a report id shows more than 8 different ones (3 on a device that also has a keyboard collection).
+- Never in the text: MAC addresses, serial numbers, HID paths, device ids, exception messages, user or computer
+  name, names of Bluetooth devices.
+- A new reader must be added to `reader_match.py` (tested against the real `read` in `tests/test_reader_match.py`).
