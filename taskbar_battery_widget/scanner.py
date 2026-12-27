@@ -114,7 +114,8 @@ async def _find_all(aqs, props, kind=None):
     return await op
 
 
-async def _collect_paired() -> list[dict]:
+async def _collect_paired(strict: bool = False) -> list[dict]:
+    """Paired Classic and LE devices. A failing query is skipped, or raised when `strict`."""
     from winrt.windows.devices.bluetooth import BluetoothDevice, BluetoothLEDevice
 
     out: list[dict] = []
@@ -123,6 +124,8 @@ async def _collect_paired() -> list[dict]:
             aqs = cls.get_device_selector_from_pairing_state(True)
             infos = await _find_all(aqs, AEP_PROPS)
         except Exception:
+            if strict:
+                raise
             continue
         for d in infos:
             p = d.properties

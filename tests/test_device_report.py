@@ -12,6 +12,7 @@ from taskbar_battery_widget.hid_win import HidInfo
 from taskbar_battery_widget.models import Device
 from tests import _wireless_helpers as helpers
 
+REAL_COLLECT_PAIRED = scanner._collect_paired
 CFG = {"wireless_enabled": True, "bluetooth_enabled": True, "beta_readers": False, "razer_dongle_wake": False}
 MAC = bytes.fromhex("a1b2c3d4e5f6")
 SERIAL = "SN9876543210XY"
@@ -240,7 +241,8 @@ def _fake_scanner(monkeypatch, devices=(), radio=True, paired=()):
     async def scan():
         return list(devices)
 
-    async def collect_paired():
+    async def collect_paired(strict=False):
+        assert strict, "the report must notice a failing query"
         return [{"address": a, "name": "Zed", "is_le": False} for a in paired]
     monkeypatch.setattr(scanner, "is_radio_on", radio_on)
     monkeypatch.setattr(scanner, "scan", scan)
@@ -974,7 +976,61 @@ def test_product_names_cannot_add_markdown_or_mentions():
     assert not set("()`@#*|\\") & set(shown), shown
 
 
-@pytest.mark.parametrize("name", ["G502 X PLUS", "Razer BlackShark V2 HS 2.4", "USB Receiver", "WH-1000XM5",
+@pytest.mark.parametrize("name", ["G502 X PLUS", "Razer BlackShark V2 HS 2.4", "USB Receiver", "WH-1000XM5", "8BitDo SN30 Pro",
                                   "2.4G Wireless Receiver", "Sensor 2", "HS80 RGB Wireless"])
 def test_normal_product_names_stay_whole(person, name):
     assert dr.safe_product(name) == name
+
+
+# ------------------------------------------------------------------ second review round
+def keyboard_capture(frames, addresses=()):
+    cap = dr.Capture(hid(), keyboard=True, addresses=tuple(addresses))
+    for f in frames:
+        cap.add(f)
+    return dr._capture_section([cap], list(addresses))
+
+
+def test_changing_bytes_do_not_uncover_a_text_or_an_address():
+    text = "\n".join(keyboard_capture([b"\x05AB12C3456\x01", b"\x05AB12D3456\x01"]))
+    assert "05 " + "** " * 9 + "01 " in text
+    other = MAC[:-1] + b"\x01"
+    text = "\n".join(keyboard_capture([b"\x05\x81" + MAC, b"\x05\x81" + other], [MAC, other]))
+    assert "05 81 " + "** " * 6 in text
+    # text in only one of the reports hides those bytes too
+    text = "\n".join(keyboard_capture([b"\x05Passw0rd", b"\x05" + bytes(8)]))
+    assert "05 " + "** " * 8 in text
+
+
+def test_long_keyboard_report_keeps_its_length_note():
+    n = dr.MAX_BYTES + 1
+    line = keyboard_capture([bytes(n), bytes(n - 1) + b"\x07"])[-1]
+    assert f" 00 ... ({n} bytes)" in line and "??" not in line
+
+
+def test_accented_name_in_utf16_is_masked():
+    text = listen_text([b"\x01" + "José Muñoz".encode("utf-16-le")])
+    assert text.splitlines()[-1].split()[:20] == ["01"] + ["**"] * 19
+
+
+def test_a_failing_windows_query_leaves_the_contents_out(monkeypatch):
+    async def fail(*a, **k):
+        raise OSError("query failed")
+
+    async def on():
+        return True
+    monkeypatch.setattr(scanner, "_collect_paired", REAL_COLLECT_PAIRED)
+    monkeypatch.setattr(scanner, "_find_all", fail)
+    monkeypatch.setattr(scanner, "is_radio_on", on)
+    i = hid()
+    text = report([i], listen_too=True, bt=dr.scan_bluetooth, factory=Factory({i.path: [b"\x01" + MAC]}))
+    assert "Not available: failed (OSError)" in text and "contents left out" in text
+    assert "a1 b2" not in text
+    import asyncio
+    assert asyncio.run(scanner._collect_paired()) == []         # the ordinary scan still skips a failing query
+
+
+def test_hyperx_level_while_charging_is_marked(monkeypatch):
+    scan_outcomes(monkeypatch, {"hyperx": ok(dev("hyperx:1723", 40, charging=True))})
+    from taskbar_battery_widget import hyperx
+    text = report([hid(0x0951, 0x1723, hyperx.VENDOR_PAGE, 1, hyperx.REPORT_LEN, hyperx.REPORT_LEN)])
+    assert "may be from before charging" in text

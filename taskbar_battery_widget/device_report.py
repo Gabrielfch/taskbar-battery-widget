@@ -42,8 +42,8 @@ USAGE_KEYPAD = 0x0007
 QMK_CONSOLE = (0xFF31, 0x0074)          # keyboard firmware debug text: may spell out the pressed keys
 VIA_RAW = (0xFF60, 0x0061)              # keyboard configurators read macros (stored text) through it
 LOGITECH_PAGES = (0xFF00, 0xFF43, 0xFFA0)       # replies to G HUB or to this app may carry the unit id
-SECURITY_VIDS = (0x1050, 0x20A0, 0x2C97, 0x534C)        # Yubico, Nitrokey, Ledger, Trezor
-SECURITY_IDS = ((0x1209, 0x53C1), (0x1D50, 0x60FC))     # Trezor, OnlyKey
+SECURITY_VIDS = (0x1050, 0x20A0, 0x2C97, 0x534C, 0x2B24, 0xD13E)   # Yubico, Nitrokey, Ledger, Trezor, KeepKey, Coldcard
+SECURITY_IDS = ((0x1209, 0x53C1), (0x1D50, 0x60FC), (0x03EB, 0x2403))     # Trezor, OnlyKey, BitBox02
 MAX_COLLECTIONS = 32
 MAX_REPORT_IDS = 8                      # per collection
 MAX_DISTINCT = 8                        # different contents kept per report id
@@ -54,7 +54,8 @@ _BT_UUID_TAIL = "-0000-1000-8000-00805f9b34fb}"        # every Bluetooth SIG ser
 _MAC_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{2}(?:[:._ -][0-9a-f]{2}){5}(?![0-9a-f])"
                      r"|(?<![0-9a-z])[0-9a-f]{12}(?![0-9a-z])", re.I)
 _PATH_ADDRESS_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{12}(?![0-9a-f])", re.I)
-_SERIAL_RE = re.compile(r"(?<![a-z0-9])(?:s/?n|serial(?: ?(?:number|no\.?))?)[ :#._-]*[0-9a-z-]*\d[0-9a-z-]*", re.I)
+_SERIAL_RE = re.compile(r"(?<![a-z0-9])(?:s/n|sn(?=[ :#._])|serial(?: ?(?:number|no\.?))?)"
+                        r"[ :#._-]*[0-9a-z-]*\d[0-9a-z-]*", re.I)
 _XINPUT_RE = re.compile(r"&ig_[0-9a-f]{2}", re.I)
 # a serial number: ten or more letters and digits, at least four of them digits ("LogitechG502" is a model)
 _LONG_ID_RE = re.compile(r"(?<![0-9a-z])(?=(?:[0-9a-z]*?\d){4})[0-9a-z]{10,}(?![0-9a-z])"
@@ -62,8 +63,9 @@ _LONG_ID_RE = re.compile(r"(?<![0-9a-z])(?=(?:[0-9a-z]*?\d){4})[0-9a-z]{10,}(?![
 _MI_RE = re.compile(r"&mi_([0-9a-f]{2})", re.I)
 _COL_RE = re.compile(r"&col(\d+)", re.I)
 _TEXT_RUN_RE = re.compile(rb"(?:[ -~]|[\xc3-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2}){%d,}"
-                          rb"|(?:[ -~]\x00){%d,}[ -~]?" % (MIN_TEXT_RUN, MIN_TEXT_RUN))
+                          rb"|(?:[ -~\xa0-\xff]\x00){%d,}[ -~]?" % (MIN_TEXT_RUN, MIN_TEXT_RUN))
 MASK = "[removed]"
+HIDDEN = -1                             # in Capture.patterns: this byte was part of an address, a name or a text
 
 
 @dataclass
@@ -81,7 +83,8 @@ class Capture:
     total: int = 0
     keyboard: bool = False
     contents: dict = field(default_factory=dict)    # report id -> set[bytes] | None (too many: dropped)
-    patterns: dict = field(default_factory=dict)    # keyboard: (report id, length) -> [byte | None (it changed)]
+    patterns: dict = field(default_factory=dict)    # keyboard: (report id, length) -> [byte | None (changed) | HIDDEN]
+    addresses: tuple = ()                           # to hide in the patterns
 
     def add(self, data: bytes) -> None:
         self.total += 1
@@ -91,10 +94,12 @@ class Capture:
         if self.keyboard:                           # what changes may be a key: it is not even remembered
             key = (rid, len(data))
             old = self.patterns.get(key)
-            if old is not None:
-                self.patterns[key] = [a if a == b else None for a, b in zip(old, data)]
-            elif len(self.patterns) < MAX_REPORT_IDS:
-                self.patterns[key] = list(data)
+            if old is None and len(self.patterns) >= MAX_REPORT_IDS:
+                return
+            # masked report by report: once a byte is dropped, the text or address around it is not recognised
+            new = [HIDDEN if h else b for b, h in zip(data, _hidden(bytes(data), self.addresses))]
+            self.patterns[key] = new if old is None else \
+                [HIDDEN if HIDDEN in (a, b) else a if a == b else None for a, b in zip(old, new)]
             return
         if rid not in self.contents:
             if len(self.contents) >= MAX_REPORT_IDS:
@@ -126,8 +131,8 @@ def safe_product(product: str) -> str:
     return s[:64].rstrip()
 
 
-def _mask_bytes(data: bytes, addresses: list[bytes]) -> str:
-    """Hex of a report; known Bluetooth addresses, the user / computer name and runs of text become '**'."""
+def _hidden(data: bytes, addresses) -> list[bool]:
+    """Which bytes are part of a known Bluetooth address, the user / computer name or a run of text."""
     hidden = [False] * len(data)
     needles = [(data, n) for addr in addresses for n in (addr, addr[::-1])]
     needles += [(data.lower(), v.encode(enc).lower()) for w in _personal_words()
@@ -142,8 +147,17 @@ def _mask_bytes(data: bytes, addresses: list[bytes]) -> str:
     for m in _TEXT_RUN_RE.finditer(data):
         if len(set(m.group()) - {0}) > 1:       # a run of one repeated byte is padding
             hidden[m.start():m.end()] = [True] * (m.end() - m.start())
-    shown = " ".join("**" if h else f"{b:02x}" for b, h in list(zip(data, hidden))[:MAX_BYTES])
-    return shown + (f" ... ({len(data)} bytes)" if len(data) > MAX_BYTES else "")
+    return hidden
+
+
+def _hex(values) -> str:
+    """Up to MAX_BYTES as hex; '**' for HIDDEN, '??' for None (it changed)."""
+    shown = " ".join("**" if b == HIDDEN else "??" if b is None else f"{b:02x}" for b in values[:MAX_BYTES])
+    return shown + (f" ... ({len(values)} bytes)" if len(values) > MAX_BYTES else "")
+
+
+def _mask_bytes(data: bytes, addresses) -> str:
+    return _hex([HIDDEN if h else b for b, h in zip(data, _hidden(data, addresses))])
 
 
 # ------------------------------------------------------------------ collecting
@@ -178,7 +192,8 @@ def _stopped(cancel) -> bool:
 
 
 def listen(infos, seconds: float, cancel: threading.Event | None = None, handle_factory=None,
-           captures: list[Capture] | None = None, keyboards: set | None = None) -> list[Capture]:
+           captures: list[Capture] | None = None, keyboards: set | None = None,
+           addresses: list[bytes] | None = None) -> list[Capture]:
     """Collect the input reports the vendor collections of `infos` push for `seconds`. Never writes.
 
     `captures` is filled in place, so a caller that gives up on a hung driver keeps what was received.
@@ -195,7 +210,7 @@ def listen(infos, seconds: float, cancel: threading.Event | None = None, handle_
         for i in [x for x in infos if listenable(x)][:MAX_COLLECTIONS]:
             if _stopped(cancel) or time.monotonic() >= until:
                 break
-            cap = Capture(i, keyboard=(i.vid, i.pid) in keyboards)
+            cap = Capture(i, keyboard=(i.vid, i.pid) in keyboards, addresses=tuple(addresses or ()))
             out.append(cap)
             try:
                 live.append((cap, handle_factory(i.path, in_len=i.in_len)))
@@ -233,7 +248,7 @@ def scan_bluetooth() -> tuple[list[BtDevice] | None, list[bytes]]:
     from . import scanner
 
     async def go():
-        paired = await scanner._collect_paired()
+        paired = await scanner._collect_paired(strict=True)     # no complete list of addresses: no contents
         return paired, await scanner.scan() if await scanner.is_radio_on() else None
 
     paired, devices = asyncio.run(go())
@@ -293,6 +308,8 @@ def _reading(d) -> str:
     level = "no battery level" if d.battery is None else f"{d.battery} %"
     parts = [level, "charging" if d.charging else "not charging",
              "connected" if d.connected else "not connected", d.link]
+    if d.charging and d.battery is not None and d.id.startswith("hyperx:"):
+        parts.append("the level may be from before charging")       # some HyperX report no level while charging
     if d.idle:
         age = "" if d.updated is None else f" from {max(0.0, time.time() - d.updated) / 3600:.1f} h ago"
         parts.append(f"remembered value{age}, not a new reading")
@@ -373,12 +390,6 @@ def _hid_section(infos, outcomes, beta: bool, dongles: bool, bluetooth: bool) ->
     return lines or ["none", ""]
 
 
-def _pattern(kept: list, addresses: list[bytes]) -> str:
-    """Hex of the bytes that never changed; '??' for the others."""
-    shown = _mask_bytes(bytes(b or 0 for b in kept), addresses).split(" ")
-    return " ".join("??" if i < len(kept) and kept[i] is None else s for i, s in enumerate(shown))
-
-
 def _capture_section(captures: list[Capture], addresses: list[bytes] | None) -> list[str]:
     lines = []
     for c in captures:
@@ -390,7 +401,7 @@ def _capture_section(captures: list[Capture], addresses: list[bytes] | None) -> 
                 lines.append("  contents left out: the addresses to hide in them are not known")
             continue
         for _key, kept in sorted(c.patterns.items()):
-            lines.append("  " + _pattern(kept, addresses) + "  (has a keyboard: changing bytes hidden)")
+            lines.append("  " + _hex(kept) + "  (has a keyboard: changing bytes hidden)")
         for rid, kept in sorted(c.contents.items()):
             if kept is None:
                 lines.append(f"  report {rid:02x}: many different contents, left out for privacy")
@@ -496,7 +507,8 @@ def _listening_section(infos, addresses, dongles: bool, bluetooth: bool, cancel,
         captures: list[Capture] = []
         if on_listening is not None:
             on_listening()
-        call = _guarded("listen", lambda: listen(heard, listen_s, cancel, handle_factory, captures, keyboards))
+        call = _guarded("listen", lambda: listen(heard, listen_s, cancel, handle_factory, captures, keyboards,
+                                                 addresses))
         err = _wait(call, time.monotonic() + listen_s + LISTEN_MARGIN_S, cancel)
         lines += [f"Vendor collections only, up to {listen_s:.0f} s; repeated reports once, in no particular order",
                   "Check these lines before sharing them: known addresses and names are hidden as **, but a serial",

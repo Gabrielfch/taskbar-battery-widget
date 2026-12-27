@@ -131,8 +131,8 @@ Rules
 - Optional listening: input reports of vendor-defined collections (usage page >= `0xFF00`), on handles opened
   with `HidHandle(listen_only=True)` (no write access; `write`, `set_feature`, `get_feature` and
   `get_input_report` raise). Never keyboard, mouse or other standard collections, the QMK console (`0xFF31/0x74`),
-  VIA (`0xFF60/0x61`), Logitech HID++ / Centurion (replies may carry a unit id), security keys and hardware
-  wallets, nor a source that is switched off.
+  VIA (`0xFF60/0x61`), Logitech HID++ / Centurion (replies may carry a unit id), known security keys and
+  hardware wallets, nor a source that is switched off.
 - Some keyboards repeat keystrokes in a vendor collection: for a device that has a keyboard or keypad collection
   only the bytes that never changed are shown (`??` for the others) and no report count. For the rest, contents
   are kept without order or time and dropped once a report id shows more than 8 different ones.
