@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+PackageIdentifier: Gabrielfch.TaskbarBatteryWidget
+PackageVersion: 1.22.0
+InstallerType: inno
+Scope: user
+UpgradeBehavior: install
+ProductCode: '{7B1E4C52-3A9D-4F68-9C0E-5D2A8F6B13E7}_is1'
+InstallerSwitches:
+  Silent: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+  SilentWithProgress: /SILENT /SUPPRESSMSGBOXES /NORESTART
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/Gabrielfch/taskbar-battery-widget/releases/download/v1.22.0/TaskbarBatteryWidget-Setup-1.22.0.exe
+  InstallerSha256: 78E8AEA4B8CC86699C1EF92B1D91D03737A64E036E4C10D502BF34C5920A0AFC
+ManifestType: installer
+ManifestVersion: 1.9.0

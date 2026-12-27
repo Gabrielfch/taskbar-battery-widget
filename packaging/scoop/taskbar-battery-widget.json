@@ -1,12 +1,12 @@
 {
-    "version": "1.21.1",
+    "version": "1.22.0",
     "description": "Battery level of wireless mice, keyboards, headsets and controllers on the Windows taskbar.",
     "homepage": "https://github.com/Gabrielfch/taskbar-battery-widget",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/Gabrielfch/taskbar-battery-widget/releases/download/v1.21.1/TaskbarBatteryWidget-portable-1.21.1.exe#/TaskbarBatteryWidget.exe",
-            "hash": "905a993f3f045ceb4b7cbd36d77b67f46f57876a94f62ee12c1e696ea4e7ebf2"
+            "url": "https://github.com/Gabrielfch/taskbar-battery-widget/releases/download/v1.22.0/TaskbarBatteryWidget-portable-1.22.0.exe#/TaskbarBatteryWidget.exe",
+            "hash": "ce173ef2aafc115cfc7d39759d414dbee11494bf423b2ee635f864804e29dfe0"
         }
     },
     "bin": "TaskbarBatteryWidget.exe",
