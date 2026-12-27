@@ -29,6 +29,26 @@ Get-FileHash .\TaskbarBatteryWidget-Setup-x.y.z.exe -Algorithm SHA256
 ```
 The hash printed must match the line for that file in `SHA256SUMS.txt`.
 
+## Report a problem
+You need a free GitHub account. English or Spanish is fine.
+
+**A device is missing or shows a wrong battery level**
+1. Turn the device on and use it for a moment.
+2. In the app, open *About ▸ Create device report…* (also in *Settings ▸ Logs*; version 1.22.0 or later) and press
+   *Create report*. If the device does not appear at all, tick the listening option first and do not type
+   anything private while it runs.
+3. Read the text, delete anything you do not want to share and press *Save…*. The app sends nothing by itself.
+4. Open a [Device report](https://github.com/Gabrielfch/taskbar-battery-widget/issues/new?template=device_report.yml), fill in
+   the form and drag the file into it. [Compatibility](#compatibility) explains what the file contains.
+
+**Anything else** (the app closes, the pills look wrong, a setting does not work)
+1. Check whether the [latest release](https://github.com/Gabrielfch/taskbar-battery-widget/releases/latest) already fixes it.
+2. Open a [Bug report](https://github.com/Gabrielfch/taskbar-battery-widget/issues/new?template=bug_report.yml) with the
+   app version (in *About*), your Windows version, what happened and the steps to repeat it. A screenshot helps.
+3. If you can, add the last lines of `app.log`: *Settings ▸ Logs ▸ Open logs folder*.
+
+Please do not post MAC addresses, serial numbers or other personal data: issues are public.
+
 ## Privacy
 The app only connects to the internet when you look for updates: manually from *About* or through the
 optional automatic check (off by default, at most once a day). The only hosts contacted are `api.github.com`
@@ -81,7 +101,7 @@ BlackShark V2 Pro 2.4 GHz dongle; it is reported to reset when the dongle is unp
   download and install a new release after signature and SHA-256 verification; portable/source copies only open the release page.
 - Logs in `%LOCALAPPDATA%\TaskbarBatteryWidget\logs` (`app.log` for the app, `TBW_DEBUG=1` for debug level;
   `devices.log` with connect/disconnect/battery/charging/low events per device; both rotate at 1 MB x 3 and
-  never contain MAC addresses or serial numbers). Tray menu: *Open devices log* / *Open logs folder*.
+  never contain MAC addresses or serial numbers). *Settings ▸ Logs*: *Open devices log* / *Open logs folder*.
 - Last known value: a disconnected device (or one that reports no level) keeps its last battery reading,
   dimmed, with "Disconnected · last value 56% 2 h ago" on the hover card; it never triggers low-battery alerts.
   Stored in `%LOCALAPPDATA%\TaskbarBatteryWidget\last_known.json` (max. 200 devices, purged after 90 days).
