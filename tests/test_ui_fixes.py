@@ -255,7 +255,7 @@ def test_tray_settings_structure(qapp, tmp_path):
     assert [c.label() for c in pages["logs"].children] == [
         "Abrir registro de dispositivos", "Abrir carpeta de registros",
         "Registro detallado (cada minuto)", "Abrir carpeta de registros detallados",
-        "Informe de dispositivo…"]
+        "Crear informe de dispositivo…"]
     pers = [c.title() if hasattr(c, "title") else c.label() for c in pages["personalization"].children
             if hasattr(c, "title") or hasattr(c, "label")]
     assert pers == ["Píldoras de la barra de tareas", "Estilo de las píldoras", "Colores", "Estilo de iconos",

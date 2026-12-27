@@ -48,6 +48,7 @@ class ReaderOutcome:
     """How one reader ended in the latest scan (device report)."""
     status: str                         # "ok" | "timeout" | "error" | "hung" (previous call still stuck)
     devices: tuple[Device, ...] = ()    # what it read, before the cache and the link filter
+    absorbed: tuple[str, ...] = ()      # ids of cable entries it merged into the entry of their receiver
 
 
 _last_scan: tuple[float, dict[str, ReaderOutcome]] | None = None    # (monotonic end, reader -> outcome)
@@ -71,9 +72,12 @@ def set_sources(dongles: bool, bluetooth: bool) -> None:
     Turning the dongles off also stops the Compx listener threads (they hold their receiver open);
     the next scan with the source on starts them again.
     """
-    global _hid_enabled, _bluetooth
+    global _hid_enabled, _bluetooth, _last_scan
     _hid_enabled = bool(dongles)
     _bluetooth = bool(bluetooth)
+    if not (_hid_enabled or _bluetooth):    # nothing is scanned from now on: the last results are history
+        with _lock:
+            _last_scan = None
     if not _hid_enabled:
         compx = sys.modules.get(f"{__package__}.compx")
         if compx is not None:           # never imported: no listener to stop
@@ -628,16 +632,21 @@ def _scan_locked() -> list[Device]:
             got = list(c.value or [])
             outcomes[name] = ReaderOutcome("ok", tuple(copy.copy(d) for d in got))
             fresh += got
+    def absorb(name: str, ids) -> None:
+        for gone in ids:
+            _cache.pop(gone, None)
+        done = outcomes.get(name)
+        if done is not None:
+            outcomes[name] = ReaderOutcome(done.status, done.devices, tuple(ids))
+
     with _lock:
-        _last_scan = (time.monotonic(), outcomes)
         if "logitech" in named:                 # a USB entry merged into its receiver entry must not
             from .hidpp import take_absorbed_ids    # linger as an idle ghost from the cache
-            for gone in take_absorbed_ids():
-                _cache.pop(gone, None)
+            absorb("logitech", take_absorbed_ids())
         if "areson" in named:                   # same for a cable entry merged into its dongle entry
             from .areson import take_absorbed_ids as take_areson_ids
-            for gone in take_areson_ids():
-                _cache.pop(gone, None)
+            absorb("areson", take_areson_ids())
+        _last_scan = (time.monotonic(), outcomes)
         out = apply_cache(_cache, fresh, present, time.monotonic(), grace=_idle_grace_s)
     return _filter_links(dedupe_logitech(out))
 

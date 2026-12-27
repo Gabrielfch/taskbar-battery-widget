@@ -11,10 +11,10 @@ import threading
 from pathlib import Path
 from types import MappingProxyType
 
-from PySide6.QtCore import QObject, QStandardPaths, Signal
-from PySide6.QtGui import QFontDatabase, QGuiApplication
-from PySide6.QtWidgets import (QCheckBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QPlainTextEdit, QProgressBar,
-                               QPushButton, QVBoxLayout)
+from PySide6.QtCore import QObject, QStandardPaths, QTimer, Signal
+from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent, QFontDatabase, QGuiApplication
+from PySide6.QtWidgets import (QCheckBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit,
+                               QProgressBar, QPushButton, QVBoxLayout)
 
 from . import about, device_report
 from .dialogs import app_dialog_guard
@@ -65,6 +65,9 @@ class DeviceReportDialog(QDialog):
         self._thread: threading.Thread | None = None
         self._run = 0                 # results of any other run are dropped
         self._busy = False
+        self._listen_timer = QTimer(self)             # a child: it stops with the window
+        self._listen_timer.setInterval(1000)
+        self._listen_timer.timeout.connect(self._tick_listening)
         self._bridge = _Bridge(self)
         self._bridge.listening.connect(self._on_listening)
         self._bridge.done.connect(self._on_done)
@@ -72,7 +75,15 @@ class DeviceReportDialog(QDialog):
         self.setWindowTitle(tr("rep_title"))
         self.setModal(False)
         self._build()
-        self.resize(640, 560)
+        self.resize(*self._initial_size())
+
+    def _initial_size(self) -> tuple[int, int]:
+        """640x560, but never larger than the screen minus a margin."""
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        if screen is None:
+            return 640, 560
+        avail = screen.availableGeometry()
+        return min(640, avail.width() - 90), min(560, avail.height() - 90)
 
     # ------------------------------------------------------------------ layout
     def _build(self) -> None:
@@ -114,12 +125,12 @@ class DeviceReportDialog(QDialog):
         root.addWidget(self.progress)
 
         self.status_label = QLabel()
-        self.status_label.setWordWrap(True)
-        self.status_label.setAccessibleName(tr("rep_title"))
+        self.status_label.setWordWrap(True)            # no accessible name: it would hide the message
         root.addWidget(self.status_label)
 
         self.preview = QPlainTextEdit()               # editable: lines can be deleted before sharing
         self.preview.setAccessibleName(tr("rep_preview"))
+        self.preview.setPlaceholderText(tr("rep_empty"))
         self.preview.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         self.preview.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.preview.setTabChangesFocus(True)         # Tab must not get trapped in the text
@@ -151,10 +162,20 @@ class DeviceReportDialog(QDialog):
     def _set_status(self, text: str) -> None:
         self.status_label.setText(text)
         self.status_label.setAccessibleDescription(text)
+        QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self.status_label, text))
 
     # ------------------------------------------------------------------ building the report
+    def _confirm_replace(self) -> bool:
+        box = QMessageBox(QMessageBox.Icon.Question, tr("rep_title"), tr("rep_replace"),
+                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        with app_dialog_guard():
+            return box.exec() == QMessageBox.StandardButton.Yes
+
     def create_report(self) -> None:
         if self._busy:
+            return
+        if self.preview.document().isModified() and self.preview.toPlainText() and not self._confirm_replace():
             return
         self._busy = True
         self._run += 1
@@ -181,6 +202,13 @@ class DeviceReportDialog(QDialog):
             self.create_button.setFocus()
         self.cancel_button.hide()
         self.progress.hide()
+        self._reset_progress()
+
+    def _reset_progress(self) -> None:
+        """Back to the indeterminate bar (everything but the listening phase)."""
+        self._listen_timer.stop()
+        self.progress.setRange(0, 0)
+        self.progress.setAccessibleName(tr("rep_working"))
 
     def cancel_report(self) -> None:
         self._cancel.set()
@@ -197,15 +225,33 @@ class DeviceReportDialog(QDialog):
         return self._busy and run == self._run
 
     def _on_listening(self, run: int) -> None:
-        if self._current(run):
-            self._set_status(tr("rep_listening", n=int(device_report.LISTEN_S)))
+        if not self._current(run):
+            return
+        total = int(device_report.LISTEN_S)
+        self.progress.setRange(0, total)
+        self.progress.setValue(0)
+        self.progress.setAccessibleName(tr("rep_listening", n=total))
+        self._listen_timer.start()
+        self._set_status(tr("rep_listening", n=total))
+
+    def _tick_listening(self) -> None:
+        total = self.progress.maximum()
+        value = min(self.progress.value() + 1, total)
+        self.progress.setValue(value)
+        self.progress.setAccessibleName(tr("rep_listening", n=total - value))
+        if value >= total:
+            self._listen_timer.stop()
 
     def _on_done(self, run: int, text: str) -> None:
         if not self._current(run):
             return
+        had_focus = self.focusWidget() in (self.cancel_button, self.create_button)
         self._end_run()
         self.preview.setPlainText(text)
+        self.preview.document().setModified(False)
         self.preview.setEnabled(True)
+        if had_focus:
+            self.preview.setFocus()
         self.copy_button.setEnabled(True)
         self.save_button.setEnabled(True)
         self._set_status(tr("rep_ready"))

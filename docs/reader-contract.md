@@ -125,15 +125,19 @@ Rules
   charging); the advert then only adds the left / right / case parts, and fills the level only when Windows has none.
 
 ## Device report (`device_report.py`, `reader_match.py`)
-- Created only on the user's request. It sends NO request of any kind: the inventory reads HID descriptors on
-  query-only handles (`hid_win.enumerate_hid`), and the reader results are those of the latest ordinary scan
+- Created only on the user's request. It sends no report or command: the inventory reads HID descriptors
+  (including the USB product string) on query-only handles (`hid_win.enumerate_hid`, all vendors), and the reader results are those of the latest ordinary scan
   (`wireless.last_scan`).
 - Optional listening: input reports of vendor-defined collections (usage page >= `0xFF00`), on handles opened
   with `HidHandle(listen_only=True)` (no write access; `write`, `set_feature`, `get_feature` and
-  `get_input_report` raise). Never keyboard, mouse or other standard collections, the QMK console (`0xFF31/0x74`)
-  or Logitech HID++ (replies may carry a unit id), nor a source that is switched off.
-- Some keyboards repeat keystrokes in a vendor collection: contents are kept without order or time, and dropped
-  once a report id shows more than 8 different ones (3 on a device that also has a keyboard collection).
-- Never in the text: MAC addresses, serial numbers, HID paths, device ids, exception messages, user or computer
-  name, names of Bluetooth devices.
+  `get_input_report` raise). Never keyboard, mouse or other standard collections, the QMK console (`0xFF31/0x74`),
+  VIA (`0xFF60/0x61`), Logitech HID++ / Centurion (replies may carry a unit id), security keys and hardware
+  wallets, nor a source that is switched off.
+- Some keyboards repeat keystrokes in a vendor collection: for a device that has a keyboard or keypad collection
+  only the bytes that never changed are shown (`??` for the others) and no report count. For the rest, contents
+  are kept without order or time and dropped once a report id shows more than 8 different ones.
+- The app never writes HID paths, device ids, exception messages or names of Bluetooth devices. In captured
+  bytes it masks every address Windows lists for the paired devices (also with the Bluetooth source off), the
+  user and computer name and runs of text; if those addresses are not known, contents are left out. A binary
+  serial number cannot be recognised: the text says so.
 - A new reader must be added to `reader_match.py` (tested against the real `read` in `tests/test_reader_match.py`).

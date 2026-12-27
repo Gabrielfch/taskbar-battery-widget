@@ -53,7 +53,7 @@ your user name.
 
 Turning a source off in *Settings > Sources* (*2.4 GHz and USB* or *Bluetooth*) means the devices of that
 source are not queried at all: they are not opened or read, not just hidden. (A device report you create
-yourself still lists the USB/HID interfaces Windows knows, without reading the devices.)
+yourself still lists the HID interfaces Windows knows, from their descriptors, without asking for the battery.)
 
 A *device report* (see [Compatibility](#compatibility)) is created only when you ask for it, shown to you first,
 saved only where you choose and never sent by the app.
@@ -345,9 +345,11 @@ on real hardware · 🧪 beta reader, **off by default**: runs only when *Settin
 > If it is not shown or the value is wrong, attach the file from *About ▸ Create device report…* (also in
 > *Settings ▸ Logs*). It lists the app and Windows versions, the HID interfaces (VID:PID, product name, usages,
 > report lengths), which reader handles each one and its result, and the paired Bluetooth devices by type only.
-> Optionally it listens for 25 seconds to what the devices send on their manufacturer channels, never to keyboard
-> or mouse channels. It sends no commands to the devices and leaves out MAC addresses, serial numbers, HID paths
-> and your user name. You can read and edit the text before saving it.
+> It sends no commands to the devices and leaves out MAC addresses, serial numbers, HID paths and your user name.
+> Optionally it listens for 25 seconds to what the devices send on their manufacturer channels, not on the
+> keyboard and mouse channels. Some keyboards repeat the keys there, so changing bytes of keyboards are hidden, but
+> don't type anything private meanwhile. Known addresses and names are hidden in those lines too; an unusual serial
+> number may not be recognised, so check them. You can read and edit the text before saving it.
 
 No vendor software (Synapse, G HUB, NGENUITY…) is needed; it may stay open at the same time. Every reader
 only sends read/query commands from a fixed whitelist; a device that doesn't answer keeps its last value

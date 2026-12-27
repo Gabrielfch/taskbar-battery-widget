@@ -1,4 +1,5 @@
 """Device report engine with fake devices only: content, privacy, exclusions, read-only access, time limits."""
+import asyncio
 import re
 import threading
 import time
@@ -107,6 +108,23 @@ def dev(id_, battery=55, link="2.4ghz", charging=False, name="Name"):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_bluetooth(monkeypatch):
+    """The three WinRT entry points fail the test unless it installs its own fake (see _fake_scanner).
+    Recorded and checked afterwards: the report swallows whatever a guarded call raises."""
+    used: list[str] = []
+
+    def forbid(name):
+        async def fn(*_a, **_k):
+            used.append(name)
+            raise AssertionError(f"real Bluetooth use: {name}")
+        return fn
+    for name in ("_collect_paired", "scan", "is_radio_on"):
+        monkeypatch.setattr(scanner, name, forbid(name))
+    yield
+    assert used == [], "a test reached the real Bluetooth layer"
+
+
+@pytest.fixture(autouse=True)
 def _clean(monkeypatch):
     dr._inflight.clear()
     scan_outcomes(monkeypatch, None)
@@ -120,7 +138,7 @@ def release():
     ev = threading.Event()
     yield ev
     ev.set()
-    for call in list(dr._inflight.values()):
+    for call, _start in list(dr._inflight.values()):
         assert call.wait(5.0), "a worker thread was left behind"
 
 
@@ -175,7 +193,7 @@ def test_readers_section_and_xinput(monkeypatch):
                                 "jabra": wireless.ReaderOutcome("timeout"), "audeze": ok()}, age=12.4)
     text = section(report(), "Readers")
     assert text.splitlines() == ["Latest scan: 12 s ago", "audeze: 0 device(s)", "jabra: timeout",
-                                 "xinput: 1 device(s)", "  40 %, not charging, connected, usb"]
+                                 "xinput: 1 device(s)", "  XInput: 40 %, not charging, connected, usb"]
     scan_outcomes(monkeypatch, None)
     assert section(report(), "Readers") == "No scan has finished yet"
 
@@ -202,7 +220,7 @@ def test_known_pid_with_another_layout():
 def test_empty_inventory_and_no_listenable():
     text = report([], listen_too=True)
     assert section(text, "HID interfaces").endswith("none")
-    assert "no vendor collection to listen to" in section(text, "Listening")
+    assert section(text, "Listening").strip() == "No vendor collection to listen to"
 
 
 def test_paired_bluetooth_devices_only_type_and_flags():
@@ -211,31 +229,35 @@ def test_paired_bluetooth_devices_only_type_and_flags():
     assert section(text, "Paired Bluetooth devices").splitlines() == [
         "headphones: not connected, Windows reports a battery level: yes",
         "mouse: connected, Windows reports a battery level: no"]
-    assert section(report(bt=lambda: None), "Paired Bluetooth devices") == "Bluetooth is turned off"
+    assert section(report(bt=lambda: (None, [])), "Paired Bluetooth devices") == "Bluetooth is turned off"
     assert section(report(), "Paired Bluetooth devices") == "none"
 
 
-def _fake_scanner(monkeypatch, devices, radio=True):
+def _fake_scanner(monkeypatch, devices=(), radio=True, paired=()):
     async def radio_on():
         return radio
 
     async def scan():
-        return devices
+        return list(devices)
+
+    async def collect_paired():
+        return [{"address": a, "name": "Zed", "is_le": False} for a in paired]
     monkeypatch.setattr(scanner, "is_radio_on", radio_on)
     monkeypatch.setattr(scanner, "scan", scan)
+    monkeypatch.setattr(scanner, "_collect_paired", collect_paired)
 
 
 def test_scan_bluetooth_keeps_types_and_addresses_only(monkeypatch):
-    _fake_scanner(monkeypatch, [
-        SimpleNamespace(kind="mouse", connected=1, battery=40, address="A1:B2:C3:D4:E5:F6", name="Zed"),
-        SimpleNamespace(kind="keyboard", connected=0, battery=None, address="00:00:00:00:00:00", name="Zed"),
-        SimpleNamespace(kind="other", connected=0, battery=None, address=None, name="Zed")])
-    paired, addresses = dr.scan_bluetooth()
-    assert addresses == [MAC]
-    assert [(d.kind, d.connected, d.has_battery) for d in paired] == [
-        ("mouse", True, True), ("keyboard", False, False), ("other", False, False)]
-    _fake_scanner(monkeypatch, [], radio=False)
-    assert dr.scan_bluetooth() is None
+    devices = [SimpleNamespace(kind="mouse", connected=1, battery=40, name="Zed"),
+               SimpleNamespace(kind="keyboard", connected=0, battery=None, name="Zed")]
+    paired = ["A1:B2:C3:D4:E5:F6", "00:00:00:00:00:00", None, "11-22-33-44-55-66"]
+    _fake_scanner(monkeypatch, devices, paired=paired)
+    found, addresses = dr.scan_bluetooth()
+    assert addresses == [MAC, bytes.fromhex("112233445566")]
+    assert [(d.kind, d.connected, d.has_battery) for d in found] == [("mouse", True, True),
+                                                                     ("keyboard", False, False)]
+    _fake_scanner(monkeypatch, radio=False, paired=paired)
+    assert dr.scan_bluetooth() == (None, [MAC, bytes.fromhex("112233445566")])
 
 
 # ------------------------------------------------------------------ 2. privacy
@@ -266,7 +288,7 @@ def test_nothing_personal_end_to_end(monkeypatch, person):
         "misc": ok(dev("lenovo:0f9e8d", name="Maria"), dev("sony:0ce6:0f9e8d", name=SERIAL)),
         "xinput": ok(dev("xinput:a1b2c3d4e5f6", name="Zoraidaq pad"))})
     _fake_scanner(monkeypatch, [SimpleNamespace(kind="headphones", connected=True, battery=10,
-                                                address="A1:B2:C3:D4:E5:F6", name="Maria's Buds")])
+                                                name="Maria's Buds")], paired=["A1:B2:C3:D4:E5:F6"])
     frame = bytes([2, 0]) + MAC + bytes(4) + MAC[::-1]
     factory = Factory({i.path: [frame] for i in infos})
     text = report(infos, listen_too=True, bt=dr.scan_bluetooth, factory=factory)
@@ -339,8 +361,10 @@ def test_data_cut_at_the_size_limit_is_still_masked(payload):
     """A report longer than MAX_BYTES must not show the first part of an address or a name."""
     frame = bytes([9]) + bytes(dr.MAX_BYTES - 1 - 5) + payload + bytes(8)
     text = listen_text([frame], [MAC], in_len=len(frame))
-    shown = text.splitlines()[-1].split()[:dr.MAX_BYTES]
-    assert shown[-5:] == ["**"] * 5, shown[-5:]
+    line = text.splitlines()[-1]
+    assert line.endswith(f" ... ({len(frame)} bytes)")
+    shown = line.split(" ... ")[0].split()
+    assert len(shown) == dr.MAX_BYTES and shown[-5:] == ["**"] * 5, shown[-5:]
 
 
 # ------------------------------------------------------------------ 3. what is listened to
@@ -361,29 +385,88 @@ def frames(n, rid=3):
     return [bytes([rid, k, 0]) for k in range(n)]
 
 
-@pytest.mark.parametrize("keyboard,limit", [(True, 3), (False, 8)])
-def test_too_many_different_contents_leave_nothing(keyboard, limit):
+def test_too_many_different_contents_leave_nothing():
     vendor = hid(col=2)
-    extra = [hid(page=1, usage=6, col=1)] if keyboard else []
-    for count, kept in ((limit, True), (limit + 1, False), (limit + 20, False)):
+    for count, kept in ((dr.MAX_DISTINCT, True), (dr.MAX_DISTINCT + 1, False), (dr.MAX_DISTINCT + 20, False)):
         sent = frames(count) + frames(1) + [bytes([4, 0xEE])]
-        factory = Factory({vendor.path: sent})
-        captures = dr.listen(extra + [vendor], 0.2, handle_factory=factory)
-        assert factory.opened == [vendor.path]
+        captures = dr.listen([vendor], 0.2, handle_factory=Factory({vendor.path: sent}))
         assert captures[0].total == len(sent)
         assert captures[0].contents[3] == (set(frames(count)) if kept else None), count
         assert captures[0].contents[4] == {bytes([4, 0xEE])}
         dr._inflight.clear()
-        text = section(report(extra + [vendor], listen_too=True, factory=Factory({vendor.path: sent})), "Listening")
+        text = section(report([vendor], listen_too=True, factory=Factory({vendor.path: sent})), "Listening")
         assert ("many different contents, left out" in text) is not kept
         assert ("03 00 00" in text) is kept
 
 
-def test_keyboard_limit_applies_to_the_same_device_only():
+def test_a_keyboard_elsewhere_does_not_change_another_device():
     other_keyboard = hid(0x2222, 0x3333, page=1, usage=6)
     vendor = hid()
     captures = dr.listen([other_keyboard, vendor], 0.2, handle_factory=Factory({vendor.path: frames(8)}))
-    assert len(captures[0].contents[3]) == 8
+    assert not captures[0].keyboard and len(captures[0].contents[3]) == 8
+
+
+def typed(rid, codes):
+    """Press and release report of every key, as a keyboard mirrors them in a vendor collection."""
+    out = []
+    for code in codes:
+        out += [bytes([rid, 0, code, 0]), bytes([rid, 0, 0, 0])]
+    return out
+
+
+def keyboard_listening(per_collection, usage=6):
+    keys = hid(page=1, usage=usage, col=1)
+    vendors = [hid(col=2 + n) for n in range(len(per_collection))]
+    factory = Factory({v.path: sent for v, sent in zip(vendors, per_collection)})
+    text = section(report([keys, *vendors], listen_too=True, factory=factory), "Listening")
+    assert factory.opened == [v.path for v in vendors]
+    return text
+
+
+def assert_no_keys(text, codes):
+    data = [ln.split("(has a keyboard")[0].split()[1:] for ln in text.splitlines() if "has a keyboard" in ln]
+    assert data, text
+    shown = {token for tokens in data for token in tokens}
+    assert shown <= {"00", "??"}, shown
+    assert not {f"{c:02x}" for c in codes} & shown
+    assert not re.search(r"\d+ reports", text) and "reports received" in text
+
+
+# HID usage codes of the typed keys
+ABBAAB = [0x04, 0x05, 0x05, 0x04, 0x04, 0x05]
+HUNTER42 = [0x0B, 0x18, 0x11, 0x17, 0x08, 0x15, 0x21, 0x1F]
+PIN = [0x5C, 0x59, 0x60, 0x5A]                  # keypad 4 1 8 2
+
+
+def test_typing_in_one_collection_shows_no_key():
+    assert_no_keys(keyboard_listening([typed(0x30, ABBAAB)]), ABBAAB)
+
+
+def test_typing_spread_over_collections_shows_no_key():
+    per = [typed(0x30, HUNTER42[n:n + 2]) for n in range(0, 8, 2)]
+    assert_no_keys(keyboard_listening(per), HUNTER42)
+
+
+def test_typing_spread_over_report_ids_shows_no_key():
+    codes = list(range(0x04, 0x14))
+    sent = [r for n in range(8) for r in typed(0x30 + n, codes[2 * n:2 * n + 2])]
+    text = keyboard_listening([sent])
+    assert_no_keys(text, codes)
+    assert text.count("has a keyboard") == 8
+
+
+def test_typing_on_a_numeric_keypad_shows_no_key():
+    assert_no_keys(keyboard_listening([typed(0x30, PIN)], usage=7), PIN)
+
+
+def test_a_constant_level_of_a_keyboard_is_shown():
+    text = keyboard_listening([[bytes([7, 2, 0x55, 1])] * 3])
+    assert "07 02 55 01  (has a keyboard: changing bytes hidden)" in text
+    assert "??" not in text and "reports received" in text
+
+
+def test_a_silent_keyboard_collection():
+    assert "  0 reports" in keyboard_listening([[]])
 
 
 def test_arrival_order_and_repeats_do_not_show():
@@ -513,7 +596,7 @@ def test_hung_open(release, monkeypatch):
     assert "Incomplete: still hung from an earlier report" in text
     assert len(calls) == 1
     release.set()
-    assert dr._inflight["listen"].wait(5.0)
+    assert dr._inflight["listen"][0].wait(5.0)
     assert late.closed
 
 
@@ -524,7 +607,7 @@ def test_reports_received_before_a_hung_read_are_kept(release, monkeypatch):
     listening = section(text, "Listening")
     assert "Incomplete: timed out" in listening and "  03 42" in listening
     release.set()
-    assert dr._inflight["listen"].wait(5.0)
+    assert dr._inflight["listen"][0].wait(5.0)
     assert handle.closed
 
 
@@ -536,7 +619,7 @@ def test_cancel_stops_listening_early():
     text = timed(lambda: report([info], listen_too=True, factory=lambda p, in_len=64: handle, listen_s=20.0,
                                 cancel=cancel, on_listening=lambda: seen.append(1)))
     assert seen == [1] and "[Listening]" in text
-    assert dr._inflight["listen"].wait(2.0)
+    assert dr._inflight["listen"][0].wait(2.0)
     assert handle.closed
 
 
@@ -641,3 +724,257 @@ def test_reader_names_of_the_report_are_the_scan_names(rig, real_last_scan):
     state["infos"] = [scan_info(v) for v in (0x046D, 0x1532, 0x0951, 0x054C, *wireless.EXTRA_VENDOR_IDS)]
     real_scan()
     assert set(reader_match._CHECKS) | {"logitech", "razer"} <= set(real_last_scan()[1])
+
+
+# ------------------------------------------------------------------ 8. addresses, whatever the source says
+LE = bytes.fromhex("c0ffee123456")
+
+
+def bytes_line(*payload):
+    return bytes([9, 1]) + b"".join(payload) + bytes([0, 0xFF])
+
+
+@pytest.mark.parametrize("bluetooth,radio", [(False, True), (False, False), (True, False), (True, True)])
+def test_addresses_are_masked_with_the_source_or_the_radio_off(monkeypatch, bluetooth, radio):
+    _fake_scanner(monkeypatch, radio=radio, paired=["a1:b2:c3:d4:e5:f6", "C0:FF:EE:12:34:56"])   # classic, LE
+    info = hid()
+    factory = Factory({info.path: [bytes_line(MAC, LE[::-1])]})
+    text = report([info], listen_too=True, factory=factory, bt=dr.scan_bluetooth,
+                  cfg={"bluetooth_enabled": bluetooth})
+    assert section(text, "Listening").splitlines()[-1].strip() == "09 01" + " **" * 12 + " 00 ff"
+    paired = section(text, "Paired Bluetooth devices")
+    assert paired == ("The Bluetooth source is off" if not bluetooth else
+                      "Bluetooth is turned off" if not radio else "none")
+
+
+@pytest.mark.parametrize("bluetooth", [True, False])
+@pytest.mark.parametrize("keyboard", [True, False])
+@pytest.mark.parametrize("failure", ["raises", "hangs"])
+def test_without_the_addresses_no_content_is_shown(release, bluetooth, keyboard, failure):
+    info = hid(col=2)
+    infos = [info] + ([hid(page=1, usage=6, col=1)] if keyboard else [])
+    factory = Factory({info.path: [bytes_line(MAC)] * 2})
+    bt = _boom if failure == "raises" else hung(release, [], ([], []))
+    text = timed(lambda: report(infos, listen_too=True, factory=factory, bt=bt, bt_s=0.1,
+                                cfg={"bluetooth_enabled": bluetooth}))
+    listening = section(text, "Listening")
+    assert "contents left out: the addresses to hide in them are not known" in listening
+    assert "09 01" not in listening and "a1 b2" not in listening and "has a keyboard" not in listening
+
+
+@pytest.mark.parametrize("bluetooth", [True, False])
+def test_the_address_in_a_bluetooth_hid_path_is_masked(bluetooth):
+    usb = hid()
+    factory = Factory({usb.path: [bytes_line(MAC, MAC[::-1])]})
+    text = report([usb, bt_hid(page=1, usage=6)], listen_too=True, factory=factory,
+                  cfg={"bluetooth_enabled": bluetooth})
+    assert "09 01" + " **" * 12 + " 00 ff" in section(text, "Listening")
+
+
+# ------------------------------------------------------------------ 9. names and text in captures
+@pytest.mark.parametrize("encoding", ["ascii", "utf-16-le", "utf-16-be"])
+@pytest.mark.parametrize("name", ["kusbe", "KUSBE", "KusBe"])
+def test_a_short_user_name_is_masked_in_any_case(monkeypatch, encoding, name):
+    monkeypatch.setenv("USERNAME", "kusbe")
+    payload = name.encode(encoding)
+    shown = listen_text([bytes_line(payload)]).splitlines()[-1].split()
+    assert shown[:2] == ["09", "01"] and shown[-1] == "ff"      # the zero next to UTF-16 may be hidden too
+    assert all(token == "**" for token, byte in zip(shown[2:], payload) if byte)
+
+
+def test_an_accented_name_in_utf8_is_masked(monkeypatch):
+    monkeypatch.setenv("USERNAME", "kusbe")
+    payload = "Jos\u00e9 Mu\u00f1oz".encode()
+    shown = listen_text([bytes_line(payload)]).splitlines()[-1].split()
+    assert shown[2:-2] == ["**"] * len(payload)
+
+
+def test_a_short_accented_user_name_is_masked_in_another_case(monkeypatch):
+    monkeypatch.setenv("USERNAME", "\u00cd\u00f1igo")                   # "Inigo" with accents
+    payload = "\u00cd\u00d1IGO".encode()                                # the same name in capitals
+    shown = listen_text([bytes_line(payload)]).splitlines()[-1].split()
+    assert shown[2:-2] == ["**"] * len(payload), shown
+
+
+def test_binary_data_with_high_bytes_is_not_taken_for_text():
+    frame = bytes.fromhex("07fffe8081c39000e9ff5502c8d4 a0 bf f0 9f 99 c3 01 e2 82".replace(" ", ""))
+    assert listen_text([frame]).splitlines()[-1].strip() == frame.hex(" ")
+
+
+# ------------------------------------------------------------------ 10. what is not listened to
+def test_collections_with_stored_text_or_unit_ids_are_left_out_and_counted():
+    refused = [hid(page=0xFF60, usage=0x61, col=1), hid(0x046D, 0x0A66, page=0xFFA0, col=2),
+               hid(0x1050, 0x0407, col=3), hid(0x2C97, 0x0001, col=4), hid(0x534C, 0x0001, col=5),
+               hid(0x1209, 0x53C1, col=6), hid(0x1D50, 0x60FC, col=7), hid(0x20A0, 0x4108, col=8)]
+    allowed = [hid(0x1209, 0x0001, col=9), hid(0x1D50, 0x0001, col=10), hid(page=0xFF60, usage=0x62, col=11)]
+    factory = Factory()
+    text = section(report(refused + allowed, listen_too=True, factory=factory), "Listening")
+    assert factory.opened == [i.path for i in allowed]
+    assert "8 collection(s) not listened to: they may carry unit ids or stored text" in text
+    assert "their source is off" not in text and "too many" not in text
+
+
+def test_left_out_because_the_source_is_off_is_counted():
+    factory = Factory()
+    text = section(report([hid(col=1), hid(col=2), bt_hid()], listen_too=True, factory=factory,
+                          cfg={"wireless_enabled": False}), "Listening")
+    assert "2 collection(s) not listened to: their source is off" in text and len(factory.opened) == 1
+
+
+def test_left_out_because_there_are_too_many_is_counted():
+    infos = [hid(col=n) for n in range(dr.MAX_COLLECTIONS + 3)]
+    factory = Factory()
+    text = section(report(infos, listen_too=True, factory=factory), "Listening")
+    assert len(factory.opened) == dr.MAX_COLLECTIONS
+    assert "3 collection(s) not listened to: too many" in text
+
+
+@pytest.mark.parametrize("infos,enum_fails,reason", [
+    ([], True, "Not done: the HID interfaces are not available"),
+    ([], False, "No vendor collection to listen to"),
+    ([hid(page=1, usage=6)], False, "No vendor collection to listen to"),
+])
+def test_no_listening_is_announced_when_nothing_can_be_heard(infos, enum_fails, reason):
+    seen = []
+    kwargs = {"enumerate_fn": _boom} if enum_fails else {}
+    text = report(infos, listen_too=True, on_listening=lambda: seen.append(1), **kwargs)
+    assert section(text, "Listening").strip() == reason and seen == []
+
+
+# ------------------------------------------------------------------ 11. a report cancelled and started again
+def test_a_call_still_inside_its_budget_is_reused(release, monkeypatch):
+    cancel = threading.Event()
+    calls = []
+
+    def enum():
+        calls.append("enum")
+        release.wait(30)
+        return [hid()]
+
+    def bt():
+        calls.append("bt")
+        cancel.set()
+        release.wait(30)
+        return [dr.BtDevice("mouse", True, True)], []
+    first = timed(lambda: report(enumerate_fn=enum, bt=bt, cancel=cancel, enum_s=20.0, bt_s=20.0))
+    assert "cancelled" in first
+    wait = dr._wait
+
+    def release_then_wait(*args):               # both calls are already chosen when the report starts waiting
+        release.set()
+        return wait(*args)
+    monkeypatch.setattr(dr, "_wait", release_then_wait)
+    text = timed(lambda: report(enumerate_fn=enum, bt=bt, enum_s=20.0, bt_s=20.0))
+    assert sorted(calls) == ["bt", "enum"]
+    assert "1234:5678  Widget" in text
+    assert section(text, "Paired Bluetooth devices") == "mouse: connected, Windows reports a battery level: yes"
+
+
+def test_a_cancelled_call_past_its_budget_is_hung(release):
+    cancel = threading.Event()
+    calls = []
+
+    def enum():
+        calls.append(1)
+        cancel.set()
+        release.wait(30)
+        return []
+    timed(lambda: report(enumerate_fn=enum, cancel=cancel, enum_s=0.2))
+    time.sleep(0.25)                            # longer than the budget of the call
+    text = timed(lambda: report(enumerate_fn=enum, enum_s=0.2))
+    assert "Not available: still hung from an earlier report" in text and len(calls) == 1
+
+
+# ------------------------------------------------------------------ 12. reader results
+def test_result_of_a_source_that_is_off(monkeypatch):
+    scan_outcomes(monkeypatch, {"audeze": ok(dev("audeze:4b19"))})
+    assert "result of audeze: not read (its source is off)" in report([hid(**AUDEZE)],
+                                                                     cfg={"wireless_enabled": False})
+    pad = hid(0x054C, 0x0CE6, 1, 5, 78, path=rf"\\?\hid#{BT_GUID}_vid&0002054c_pid&0ce6#1#{{x}}")
+    assert "result of dualsense: not read (its source is off)" in report([pad], cfg={"bluetooth_enabled": False})
+
+
+def test_an_absorbed_cable_entry_is_reported_as_answered(monkeypatch):
+    scan_outcomes(monkeypatch, {"logitech": wireless.ReaderOutcome("ok", (), ("logi:c08b:ff",))})
+    text = report([hid(0x046D, 0xC08B, 0xFF00, 1, 7, 7)])
+    assert "result of logitech: answered; shown as part of the entry of its receiver" in text
+
+
+def test_a_reading_without_hid_entry_is_listed_by_vid_pid(monkeypatch):
+    scan_outcomes(monkeypatch, {"audeze": ok(dev("audeze:4b19", 37))})
+    assert "  3329:4B19: 37 %, not charging" in section(report(), "Readers")
+    assert "3329:4B19:" not in section(report([hid(**AUDEZE)]), "Readers")
+
+
+def test_an_id_that_is_not_understood_never_appears(monkeypatch):
+    ids = ["weird:deadbeef99", "bt:a1b2c3d4e5f6", "hyperx:a1b2c3d4e5f6", "logi:a1b2c3d4e5f6:01",
+           "lenovo:0f9e8d"]
+    scan_outcomes(monkeypatch, {"misc": ok(*[dev(i) for i in ids])})
+    text = report()
+    assert section(text, "Readers").count("unknown interface: ") == len(ids)
+    assert_private(text)
+
+
+def test_a_remembered_value_says_so(monkeypatch):
+    old = dev("audeze:4b19", 20)
+    old.idle, old.updated = True, time.time() - 7200
+    scan_outcomes(monkeypatch, {"audeze": ok(old)})
+    assert "remembered value from 2.0 h ago, not a new reading" in report([hid(**AUDEZE)])
+    old.updated = None
+    assert "remembered value, not a new reading" in report([hid(**AUDEZE)])
+
+
+def test_an_xinput_interface_names_xinput():
+    path = r"\\?\hid#vid_045e&pid_028e&ig_00#3&1&0&0000#{x}"
+    text = report([hid(0x045E, 0x028E, 1, 5, 16, 0, path=path)])
+    assert "-> xinput" in section(text, "HID interfaces")
+
+
+# ------------------------------------------------------------------ 13. wireless: absorbed ids, sources off
+def test_last_scan_carries_the_absorbed_ids(rig, real_last_scan, monkeypatch):
+    from taskbar_battery_widget import areson, hidpp
+    state, _calls = rig
+    state["infos"] = [scan_info(0x046D, 0xC539), scan_info(0x25A7, 0xFA07)]
+    monkeypatch.setattr(hidpp, "take_absorbed_ids", lambda: {"logi:c08b:ff": "logi:c539:01"})
+    monkeypatch.setattr(areson, "take_absorbed_ids", lambda: frozenset({"areson:fa08"}))
+    real_scan()
+    outcomes = real_last_scan()[1]
+    assert outcomes["logitech"].absorbed == ("logi:c08b:ff",) and outcomes["logitech"].status == "ok"
+    assert outcomes["areson"].absorbed == ("areson:fa08",)
+    assert outcomes["razer"].absorbed == ()
+
+
+def test_the_monitor_with_both_sources_off_clears_last_scan(rig, real_last_scan, monkeypatch):
+    from taskbar_battery_widget.monitor import DeviceMonitor
+    real_scan()
+    assert real_last_scan() is not None
+    scans = []
+    monitor = DeviceMonitor(use_watchers=False, cfg={"wireless_enabled": False, "bluetooth_enabled": False},
+                            wireless_scan=lambda: scans.append(1) or [])
+
+    async def no_bluetooth():
+        return [], False
+    monkeypatch.setattr(monitor, "_scan_bluetooth", no_bluetooth)
+    asyncio.run(monitor._cycle())
+    assert real_last_scan() is None and scans == []
+
+
+# ------------------------------------------------------------------ 14. product names
+@pytest.mark.parametrize("product,secret", [
+    ("Headset SN PM2143H0", "2143"), ("Headset S/N 2143H05", "2143"), ("HS80 SN_123456789", "12345"),
+    ("Dock SN:ABCD-1234-EF", "1234"), ("Mouse a1.b2.c3.d4.e5.f6", "b2.c3"), ("Mouse A1 B2 C3 D4 E5 F6", "B2 C3"),
+])
+def test_serials_and_addresses_in_product_names(product, secret):
+    shown = dr.safe_product(product)
+    assert secret not in shown and "[removed]" in shown, shown
+
+
+def test_product_names_cannot_add_markdown_or_mentions():
+    shown = dr.safe_product("[x](http://e.test) `code` @someone #12 **bold** a|b\\c")
+    assert not set("()`@#*|\\") & set(shown), shown
+
+
+@pytest.mark.parametrize("name", ["G502 X PLUS", "Razer BlackShark V2 HS 2.4", "USB Receiver", "WH-1000XM5",
+                                  "2.4G Wireless Receiver", "Sensor 2", "HS80 RGB Wireless"])
+def test_normal_product_names_stay_whole(person, name):
+    assert dr.safe_product(name) == name

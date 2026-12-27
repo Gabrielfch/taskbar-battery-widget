@@ -1,13 +1,15 @@
 """Text report about the connected devices, for an issue when one is missing or shows a wrong value.
 
 Read-only and private by construction (no Qt here, see device_report_dialog.py for the window):
-- No request is sent to any device. The inventory only reads HID descriptors, the reader results are those
+- No command is sent to any device. The inventory only reads HID descriptors, the reader results are those
   of the app's latest ordinary scan, and the optional listening uses handles opened without write access.
-- Never in the text: MAC addresses, serial numbers, HID paths, device ids, user or computer name. Bluetooth
-  devices appear only by type. Error details are reduced to the exception type.
+- The app never writes MAC addresses, serial numbers, HID paths, device ids, user or computer name. Paired
+  Bluetooth devices appear only by type. Error details are reduced to the exception type.
 - Listening skips keyboard, mouse and every other standard collection. Some keyboards repeat the keys in a
-  vendor collection too, so reports are kept without order or time and only while a report id shows a few
-  different contents (a battery report does; typing does not): past that the contents are dropped.
+  vendor collection too: of a device with a keyboard only the bytes that never change are shown, and no
+  counts. Other devices: contents without order or time, dropped when a report id shows many of them.
+- Known addresses, names and runs of text are masked in what was heard. A binary serial number cannot be
+  recognised, so the text asks to check those lines. Without the list of addresses no content is shown.
 - Everything runs in guarded threads with a time limit. The caller shows the text; nothing is sent.
 """
 from __future__ import annotations
@@ -36,23 +38,31 @@ TOTAL_BUDGET_S = max(ENUM_BUDGET_S, BT_BUDGET_S) + LISTEN_S + LISTEN_MARGIN_S
 
 VENDOR_PAGE_MIN = 0xFF00
 GENERIC_DESKTOP, USAGE_KEYBOARD = 0x0001, 0x0006
+USAGE_KEYPAD = 0x0007
 QMK_CONSOLE = (0xFF31, 0x0074)          # keyboard firmware debug text: may spell out the pressed keys
-HIDPP_PAGES = (0xFF00, 0xFF43)          # Logitech HID++ replies may carry the unit id of the device
+VIA_RAW = (0xFF60, 0x0061)              # keyboard configurators read macros (stored text) through it
+LOGITECH_PAGES = (0xFF00, 0xFF43, 0xFFA0)       # replies to G HUB or to this app may carry the unit id
+SECURITY_VIDS = (0x1050, 0x20A0, 0x2C97, 0x534C)        # Yubico, Nitrokey, Ledger, Trezor
+SECURITY_IDS = ((0x1209, 0x53C1), (0x1D50, 0x60FC))     # Trezor, OnlyKey
 MAX_COLLECTIONS = 32
 MAX_REPORT_IDS = 8                      # per collection
-MAX_DISTINCT = 8                        # different contents kept per report id ...
-MAX_DISTINCT_KEYBOARD = 3               # ... of a device that also is (or carries) a keyboard
+MAX_DISTINCT = 8                        # different contents kept per report id
 MAX_BYTES = 64                          # shown per report
 MIN_TEXT_RUN = 6                        # printable bytes in a row: a name or serial number, not a level
 
-_BLE_HID_GUID = "{00001812-0000-1000-8000-00805f9b34fb}"
-_MAC_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}(?![0-9a-f])|(?<![0-9a-z])[0-9a-f]{12}(?![0-9a-z])",
-                     re.I)
+_BT_UUID_TAIL = "-0000-1000-8000-00805f9b34fb}"        # every Bluetooth SIG service (HID, HID over GATT...)
+_MAC_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{2}(?:[:._ -][0-9a-f]{2}){5}(?![0-9a-f])"
+                     r"|(?<![0-9a-z])[0-9a-f]{12}(?![0-9a-z])", re.I)
+_PATH_ADDRESS_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{12}(?![0-9a-f])", re.I)
+_SERIAL_RE = re.compile(r"(?<![a-z0-9])(?:s/?n|serial(?: ?(?:number|no\.?))?)[ :#._-]*[0-9a-z-]*\d[0-9a-z-]*", re.I)
+_XINPUT_RE = re.compile(r"&ig_[0-9a-f]{2}", re.I)
 # a serial number: ten or more letters and digits, at least four of them digits ("LogitechG502" is a model)
 _LONG_ID_RE = re.compile(r"(?<![0-9a-z])(?=(?:[0-9a-z]*?\d){4})[0-9a-z]{10,}(?![0-9a-z])"
                          r"|(?<![0-9a-z])(?=(?:[0-9a-z-]*?\d){8})[0-9a-z]+(?:-[0-9a-z]+)+(?![0-9a-z])", re.I)
 _MI_RE = re.compile(r"&mi_([0-9a-f]{2})", re.I)
 _COL_RE = re.compile(r"&col(\d+)", re.I)
+_TEXT_RUN_RE = re.compile(rb"(?:[ -~]|[\xc3-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2}){%d,}"
+                          rb"|(?:[ -~]\x00){%d,}[ -~]?" % (MIN_TEXT_RUN, MIN_TEXT_RUN))
 MASK = "[removed]"
 
 
@@ -71,12 +81,21 @@ class Capture:
     total: int = 0
     keyboard: bool = False
     contents: dict = field(default_factory=dict)    # report id -> set[bytes] | None (too many: dropped)
+    patterns: dict = field(default_factory=dict)    # keyboard: (report id, length) -> [byte | None (it changed)]
 
     def add(self, data: bytes) -> None:
         self.total += 1
         if not data:
             return
         rid = data[0]
+        if self.keyboard:                           # what changes may be a key: it is not even remembered
+            key = (rid, len(data))
+            old = self.patterns.get(key)
+            if old is not None:
+                self.patterns[key] = [a if a == b else None for a, b in zip(old, data)]
+            elif len(self.patterns) < MAX_REPORT_IDS:
+                self.patterns[key] = list(data)
+            return
         if rid not in self.contents:
             if len(self.contents) >= MAX_REPORT_IDS:
                 return
@@ -85,7 +104,7 @@ class Capture:
         if kept is None:
             return
         kept.add(bytes(data))           # whole: the masking must see text and addresses past MAX_BYTES
-        if len(kept) > (MAX_DISTINCT_KEYBOARD if self.keyboard else MAX_DISTINCT):
+        if len(kept) > MAX_DISTINCT:
             self.contents[rid] = None
 
 
@@ -98,25 +117,29 @@ def _personal_words() -> list[str]:
 
 def safe_product(product: str) -> str:
     """Product name of a USB device without anything that looks like an address, a serial or a user name."""
-    s = sanitize_name(product, 200)
-    s = _MAC_RE.sub(MASK, s)
-    s = _LONG_ID_RE.sub(MASK, s)
+    s = re.sub(r"[\[\]()`@#*|\\]", " ", sanitize_name(product, 200))       # no Markdown, no mentions
+    s = " ".join(s.split())
+    for pattern in (_MAC_RE, _SERIAL_RE, _LONG_ID_RE):
+        s = pattern.sub(MASK, s)
     for w in _personal_words():
         s = re.sub(r"(?<![^\W_])" + re.escape(w) + r"(?![^\W_])", MASK, s, flags=re.I)
     return s[:64].rstrip()
 
 
 def _mask_bytes(data: bytes, addresses: list[bytes]) -> str:
-    """Hex of a report; known Bluetooth addresses and runs of text become '**'."""
+    """Hex of a report; known Bluetooth addresses, the user / computer name and runs of text become '**'."""
     hidden = [False] * len(data)
-    for addr in addresses:
-        for needle in (addr, addr[::-1]):
-            at = data.find(needle)
-            while at >= 0:
-                hidden[at:at + len(needle)] = [True] * len(needle)
-                at = data.find(needle, at + 1)
-    # text as single bytes, or as UTF-16 (every other byte zero)
-    for m in re.finditer(rb"[ -~]{%d,}|(?:[ -~]\x00){%d,}" % (MIN_TEXT_RUN, MIN_TEXT_RUN), data):
+    needles = [(data, n) for addr in addresses for n in (addr, addr[::-1])]
+    needles += [(data.lower(), v.encode(enc).lower()) for w in _personal_words()
+                for v in {w, w.lower(), w.upper(), w.title()}       # bytes.lower() only knows ASCII
+                for enc in ("utf-8", "utf-16-le", "utf-16-be")]
+    for hay, needle in needles:
+        at = hay.find(needle)
+        while at >= 0:
+            hidden[at:at + len(needle)] = [True] * len(needle)
+            at = hay.find(needle, at + 1)
+    # text as UTF-8 (accents, other alphabets), or as UTF-16 (every other byte zero)
+    for m in _TEXT_RUN_RE.finditer(data):
         if len(set(m.group()) - {0}) > 1:       # a run of one repeated byte is padding
             hidden[m.start():m.end()] = [True] * (m.end() - m.start())
     shown = " ".join("**" if h else f"{b:02x}" for b, h in list(zip(data, hidden))[:MAX_BYTES])
@@ -125,20 +148,29 @@ def _mask_bytes(data: bytes, addresses: list[bytes]) -> str:
 
 # ------------------------------------------------------------------ collecting
 def is_bluetooth(info: HidInfo) -> bool:
-    return hid_win._is_bluetooth_path(info.path) or _BLE_HID_GUID in (info.path or "").lower()
+    return hid_win._is_bluetooth_path(info.path) or _BT_UUID_TAIL in (info.path or "").lower()
+
+
+def _vendor_input(info: HidInfo) -> bool:
+    return info.usage_page >= VENDOR_PAGE_MIN and info.in_len > 0
 
 
 def listenable(info: HidInfo) -> bool:
-    """Vendor-defined collections with input reports only: never a keyboard, a mouse or a gamepad."""
-    if info.usage_page < VENDOR_PAGE_MIN or info.in_len <= 0:
+    """Vendor-defined collections with input reports only: never a keyboard, a mouse or a gamepad.
+
+    Left out too: the ones where other programs exchange stored text, keys or unit ids."""
+    if not _vendor_input(info):
         return False
-    if (info.usage_page, info.usage) == QMK_CONSOLE:
+    if (info.usage_page, info.usage) in (QMK_CONSOLE, VIA_RAW):
         return False
-    return not (info.vid == 0x046D and info.usage_page in HIDPP_PAGES)
+    if info.vid in SECURITY_VIDS or (info.vid, info.pid) in SECURITY_IDS:
+        return False
+    return not (info.vid == 0x046D and info.usage_page in LOGITECH_PAGES)
 
 
 def _keyboard_keys(infos) -> set[tuple[int, int]]:
-    return {(i.vid, i.pid) for i in infos if (i.usage_page, i.usage) == (GENERIC_DESKTOP, USAGE_KEYBOARD)}
+    return {(i.vid, i.pid) for i in infos
+            if i.usage_page == GENERIC_DESKTOP and i.usage in (USAGE_KEYBOARD, USAGE_KEYPAD)}
 
 
 def _stopped(cancel) -> bool:
@@ -146,16 +178,17 @@ def _stopped(cancel) -> bool:
 
 
 def listen(infos, seconds: float, cancel: threading.Event | None = None, handle_factory=None,
-           captures: list[Capture] | None = None) -> list[Capture]:
+           captures: list[Capture] | None = None, keyboards: set | None = None) -> list[Capture]:
     """Collect the input reports the vendor collections of `infos` push for `seconds`. Never writes.
 
     `captures` is filled in place, so a caller that gives up on a hung driver keeps what was received.
+    `keyboards`: (vid, pid) of the devices with a keyboard (default: those found in `infos`).
     """
     if handle_factory is None:
         def handle_factory(path, in_len):
             return hid_win.HidHandle(path, in_len=in_len, listen_only=True)
     out = captures if captures is not None else []
-    keyboards = _keyboard_keys(infos)
+    keyboards = _keyboard_keys(infos) if keyboards is None else keyboards
     until = time.monotonic() + seconds
     live: list[tuple[Capture, object]] = []
     try:
@@ -194,34 +227,40 @@ def _close(h) -> None:
         log.debug("report: close failed", exc_info=True)
 
 
-def scan_bluetooth() -> tuple[list[BtDevice], list[bytes]] | None:
-    """Paired devices by type, plus their addresses (only used to mask captures). None: radio off."""
+def scan_bluetooth() -> tuple[list[BtDevice] | None, list[bytes]]:
+    """Paired devices by type (None: radio off), plus every address Windows lists for them (Classic and LE;
+    only used to mask captures). Asks Windows, not the devices."""
     from . import scanner
 
     async def go():
-        if not await scanner.is_radio_on():
-            return None
-        return await scanner.scan()
+        paired = await scanner._collect_paired()
+        return paired, await scanner.scan() if await scanner.is_radio_on() else None
 
-    devices = asyncio.run(go())
-    if devices is None:
-        return None
+    paired, devices = asyncio.run(go())
     addresses = []
-    for d in devices:
-        raw = re.sub(r"[^0-9a-f]", "", (d.address or "").lower())
+    for p in paired:
+        raw = scanner._norm_mac(p.get("address"))
         if len(raw) == 12 and raw.strip("0"):
             addresses.append(bytes.fromhex(raw))
+    if devices is None:
+        return None, addresses
     return [BtDevice(d.kind, bool(d.connected), d.battery is not None) for d in devices], addresses
 
 
-_inflight: dict[str, GuardedCall] = {}      # a hung call is never started a second time
+_inflight: dict[str, tuple[GuardedCall, float]] = {}    # name -> (call, start): never a second one while it runs
 
 
-def _guarded(name: str, fn) -> GuardedCall | None:
+def _guarded(name: str, fn, budget: float | None = None) -> GuardedCall | None:
+    """Start fn in a daemon thread. A call still running from a cancelled report is waited for again while it
+    is inside its `budget`; past that (or without one) it is hung and None is returned."""
     prev = _inflight.get(name)
-    if prev is not None and not prev.wait(0.5):     # a cancelled one needs a moment to stop
-        return None
-    call = _inflight[name] = GuardedCall(fn, f"report-{name}")
+    if prev is not None and not prev[0].done.is_set():
+        if budget is not None and time.monotonic() - prev[1] < budget:
+            return prev[0]
+        if not prev[0].wait(0.5):                   # a cancelled listener needs a moment to stop
+            return None
+    call = GuardedCall(fn, f"report-{name}")
+    _inflight[name] = (call, time.monotonic())
     return call
 
 
@@ -252,11 +291,29 @@ def windows_version() -> str:
 
 def _reading(d) -> str:
     level = "no battery level" if d.battery is None else f"{d.battery} %"
-    return ", ".join([level, "charging" if d.charging else "not charging",
-                      "connected" if d.connected else "not connected", d.link])
+    parts = [level, "charging" if d.charging else "not charging",
+             "connected" if d.connected else "not connected", d.link]
+    if d.idle:
+        age = "" if d.updated is None else f" from {max(0.0, time.time() - d.updated) / 3600:.1f} h ago"
+        parts.append(f"remembered value{age}, not a new reading")
+    return ", ".join(parts)
 
 
-def _result(match, key: str, outcomes, beta: bool) -> str:
+def _public_key(dev_id: str) -> str:
+    """VID:PID of a device id; never the id itself, which may carry a path hash or an address."""
+    key = wireless.dongle_key(dev_id)
+    if key is None:
+        return "XInput"
+    return key.upper() if re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{4}", key) else "unknown interface"
+
+
+def _belongs(dev_id: str, key: str) -> bool:
+    return key in (wireless.dongle_key(dev_id), wireless._CABLE_KEYS.get(dev_id))
+
+
+def _result(match, key: str, outcomes, beta: bool, source_on: bool) -> str:
+    if not source_on:
+        return "not read (its source is off)"
     if match.beta and not beta:
         return "not run (beta readers are off)"
     if outcomes is None:
@@ -266,8 +323,10 @@ def _result(match, key: str, outcomes, beta: bool) -> str:
         return "not run"
     if o.status != "ok":
         return {"timeout": "timed out", "error": "failed", "hung": "still hung from an earlier scan"}[o.status]
-    mine = [d for d in o.devices if key in (wireless.dongle_key(d.id), wireless._CABLE_KEYS.get(d.id))]
-    return "; ".join(_reading(d) for d in mine) or "no answer"
+    mine = [_reading(d) for d in o.devices if _belongs(d.id, key)]
+    if any(_belongs(i, key) for i in o.absorbed):
+        mine.append("answered; shown as part of the entry of its receiver")
+    return "; ".join(mine) or "no answer"
 
 
 def _where(path: str) -> str:
@@ -287,7 +346,7 @@ def _names(matches) -> str:
     return ", ".join(m.reader + (" (beta)" if m.beta else "") for m in matches)
 
 
-def _hid_section(infos, outcomes, beta: bool) -> list[str]:
+def _hid_section(infos, outcomes, beta: bool, dongles: bool, bluetooth: bool) -> list[str]:
     groups: dict[tuple, list[HidInfo]] = {}
     for i in infos:
         groups.setdefault((i.vid, i.pid, is_bluetooth(i)), []).append(i)
@@ -302,9 +361,10 @@ def _hid_section(infos, outcomes, beta: bool) -> list[str]:
             matches = reader_match.matching_readers(i)
             found += [m for m in matches if m not in found]
             lines.append(f"  {_collection(i)}  in {i.in_len}  out {i.out_len}  feature {i.feat_len}"
-                         f"  -> {_names(matches) or 'no reader'}")
+                         f"  -> {_names(matches) or ('xinput' if _XINPUT_RE.search(i.path or '') else 'no reader')}")
         for m in found:
-            lines.append(f"  result of {m.reader}: {_result(m, f'{vid:04x}:{pid:04x}', outcomes, beta)}")
+            result = _result(m, f"{vid:04x}:{pid:04x}", outcomes, beta, bluetooth if bt else dongles)
+            lines.append(f"  result of {m.reader}: {result}")
         missing = [m for m in reader_match.known_readers(items[0])
                    if m.reader not in {f.reader for f in found}]
         if missing:
@@ -313,18 +373,31 @@ def _hid_section(infos, outcomes, beta: bool) -> list[str]:
     return lines or ["none", ""]
 
 
-def _capture_section(captures: list[Capture], addresses: list[bytes]) -> list[str]:
+def _pattern(kept: list, addresses: list[bytes]) -> str:
+    """Hex of the bytes that never changed; '??' for the others."""
+    shown = _mask_bytes(bytes(b or 0 for b in kept), addresses).split(" ")
+    return " ".join("??" if i < len(kept) and kept[i] is None else s for i, s in enumerate(shown))
+
+
+def _capture_section(captures: list[Capture], addresses: list[bytes] | None) -> list[str]:
     lines = []
     for c in captures:
-        head = f"{c.info.vid:04X}:{c.info.pid:04X}  {_collection(c.info)}"
-        lines.append(f"{head}  {c.total} reports" + ("" if c.status == "ok" else f", {c.status}"))
+        heard = f"{c.total} reports" if not c.keyboard else "reports received" if c.total else "0 reports"
+        lines.append(f"{c.info.vid:04X}:{c.info.pid:04X}  {_collection(c.info)}  {heard}"
+                     + ("" if c.status == "ok" else f", {c.status}"))
+        if addresses is None:
+            if c.total:
+                lines.append("  contents left out: the addresses to hide in them are not known")
+            continue
+        for _key, kept in sorted(c.patterns.items()):
+            lines.append("  " + _pattern(kept, addresses) + "  (has a keyboard: changing bytes hidden)")
         for rid, kept in sorted(c.contents.items()):
             if kept is None:
                 lines.append(f"  report {rid:02x}: many different contents, left out for privacy")
                 continue
             for data in sorted(kept):
                 lines.append("  " + _mask_bytes(data, addresses))
-    return lines or ["no vendor collection to listen to"]
+    return lines
 
 
 def build_report(cfg, listen_too: bool = False, cancel: threading.Event | None = None, *,
@@ -345,8 +418,10 @@ def build_report(cfg, listen_too: bool = False, cancel: threading.Event | None =
              f"Activate Razer dongles without Synapse: {_onoff(cfg.get('razer_dongle_wake'))}"]
 
     start = time.monotonic()
-    enum_call = _guarded("enum", enumerate_fn or hid_win.enumerate_hid)
-    bt_call = _guarded("bluetooth", bluetooth_fn or scan_bluetooth) if bluetooth else None
+    enum_call = _guarded("enum", enumerate_fn or hid_win.enumerate_hid, enum_s)
+    # with the source off the paired devices are not listed, but their addresses must be hidden in what is heard
+    need_bt = bluetooth or listen_too
+    bt_call = _guarded("bluetooth", bluetooth_fn or scan_bluetooth, bt_s) if need_bt else None
     enum_err = _wait(enum_call, start + enum_s, cancel)
     infos: list[HidInfo] = [] if enum_err else list(enum_call.value or [])
 
@@ -360,22 +435,24 @@ def build_report(cfg, listen_too: bool = False, cancel: threading.Event | None =
         for name, o in sorted(last[1].items()):
             what = f"{len(o.devices)} device(s)" if o.status == "ok" else o.status
             lines.append(f"{name}: {what}")
-            if name == "xinput":                    # XInput controllers have no HID entry of their own below
-                lines += [f"  {_reading(d)}" for d in o.devices]
+            # readings with no HID entry below: XInput, or a receiver that is unplugged while its device charges
+            lines += [f"  {_public_key(d.id)}: {_reading(d)}" for d in o.devices
+                      if not any(_belongs(d.id, f"{i.vid:04x}:{i.pid:04x}") for i in infos)]
 
     lines += ["", "[HID interfaces]", "usage page:usage, report lengths in bytes -> reader", ""]
-    lines += [f"Not available: {enum_err}", ""] if enum_err else _hid_section(infos, outcomes, beta)
+    lines += [f"Not available: {enum_err}", ""] if enum_err else \
+        _hid_section(infos, outcomes, beta, dongles, bluetooth)
 
-    addresses: list[bytes] = []
+    bt_err = _wait(bt_call, start + bt_s, cancel) if need_bt else ""
+    paired, addresses = bt_call.value if need_bt and not bt_err else (None, None)
     lines.append("[Paired Bluetooth devices]")
     if not bluetooth:
         lines.append("The Bluetooth source is off")
-    elif bt_err := _wait(bt_call, start + bt_s, cancel):
+    elif bt_err:
         lines.append(f"Not available: {bt_err}")
-    elif bt_call.value is None:
+    elif paired is None:
         lines.append("Bluetooth is turned off")
     else:
-        paired, addresses = bt_call.value
         for d in sorted(paired, key=lambda x: (x.kind, not x.connected)):
             lines.append(f"{d.kind}: {'connected' if d.connected else 'not connected'}, "
                          f"Windows reports a battery level: {'yes' if d.has_battery else 'no'}")
@@ -387,19 +464,47 @@ def build_report(cfg, listen_too: bool = False, cancel: threading.Event | None =
         lines.append("Not requested")
     elif _stopped(cancel):
         lines.append("Not done: cancelled")
+    elif enum_err:
+        lines.append("Not done: the HID interfaces are not available")
     else:
-        # a source that is switched off is not listened to either
-        chosen = [i for i in infos if (bluetooth if is_bluetooth(i) else dongles)]
+        lines += _listening_section(infos, addresses, dongles, bluetooth, cancel, handle_factory, listen_s,
+                                    on_listening)
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def _listening_section(infos, addresses, dongles: bool, bluetooth: bool, cancel, handle_factory, listen_s: float,
+                       on_listening) -> list[str]:
+    vendor = [i for i in infos if _vendor_input(i)]
+    # a source that is switched off is not listened to either
+    allowed = [i for i in vendor if (bluetooth if is_bluetooth(i) else dongles)]
+    heard = [i for i in allowed if listenable(i)]
+    lines: list[str] = []
+    if len(allowed) < len(vendor):
+        lines.append(f"{len(vendor) - len(allowed)} collection(s) not listened to: their source is off")
+    if len(heard) < len(allowed):
+        lines.append(f"{len(allowed) - len(heard)} collection(s) not listened to: "
+                     "they may carry unit ids or stored text")
+    if len(heard) > MAX_COLLECTIONS:
+        lines.append(f"{len(heard) - MAX_COLLECTIONS} collection(s) not listened to: too many")
+    if not heard:
+        lines.append("No vendor collection to listen to")
+    else:
+        if addresses is not None:           # the addresses in Bluetooth HID paths, paired list or not
+            addresses = addresses + [bytes.fromhex(a) for i in infos if is_bluetooth(i)
+                                     for a in _PATH_ADDRESS_RE.findall(i.path or "")]
+        keyboards = _keyboard_keys(infos)
         captures: list[Capture] = []
         if on_listening is not None:
             on_listening()
-        call = _guarded("listen", lambda: listen(chosen, listen_s, cancel, handle_factory, captures))
+        call = _guarded("listen", lambda: listen(heard, listen_s, cancel, handle_factory, captures, keyboards))
         err = _wait(call, time.monotonic() + listen_s + LISTEN_MARGIN_S, cancel)
-        lines.append(f"Vendor collections only, up to {listen_s:.0f} s; repeated reports once, in no particular order")
+        lines += [f"Vendor collections only, up to {listen_s:.0f} s; repeated reports once, in no particular order",
+                  "Check these lines before sharing them: known addresses and names are hidden as **, but a serial",
+                  "number in another form cannot be recognised"]
         if err:
             lines.append(f"Incomplete: {err}")
         lines += _capture_section(_frozen(captures), addresses)
-    return "\n".join(lines).rstrip() + "\n"
+    return lines
 
 
 def _frozen(captures: list[Capture]) -> list[Capture]:
@@ -407,7 +512,7 @@ def _frozen(captures: list[Capture]) -> list[Capture]:
     out = []
     for c in list(captures):
         contents = {rid: None if kept is None else set(tuple(kept)) for rid, kept in c.contents.copy().items()}
-        out.append(Capture(c.info, c.status, c.total, c.keyboard, contents))
+        out.append(Capture(c.info, c.status, c.total, c.keyboard, contents, c.patterns.copy()))
     return out
 
 

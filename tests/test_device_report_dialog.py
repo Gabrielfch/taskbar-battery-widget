@@ -238,3 +238,100 @@ def test_access_from_about_and_settings(qapp, tmp_path):
     assert cancel.is_set()
     t._report.close()
     t._about.close()
+
+
+def test_status_is_not_hidden_by_a_name_and_is_announced(qapp, make, monkeypatch):
+    events = []
+    monkeypatch.setattr(mod, "QAccessibleAnnouncementEvent", lambda obj, text: (obj, text))
+    monkeypatch.setattr(mod.QAccessible, "updateAccessibility", events.append)
+    d = make(Build())
+    assert d.status_label.accessibleName() == ""
+    ready(qapp, d)
+    assert [text for _obj, text in events] == [tr("rep_working"), tr("rep_ready")]
+    assert all(obj is d.status_label for obj, _text in events)
+
+
+def test_real_announcement_does_not_fail(make):
+    d = make(Build())
+    d._set_status("hello")
+    assert d.status_label.text() == "hello"
+
+
+@pytest.mark.parametrize("on_controls", [True, False])
+def test_focus_moves_to_preview_only_from_the_run_buttons(qapp, make, on_controls):
+    build = Build(hold=True)
+    d = make(build)
+    d.show()
+    d.create_button.click()
+    (d.cancel_button if on_controls else d.close_button).setFocus()
+    build.gate.set()
+    finish(qapp, d)
+    assert d.focusWidget() is (d.preview if on_controls else d.close_button)
+
+
+@pytest.mark.parametrize("size, expected", [((1920, 1080), (640, 560)), ((600, 500), (510, 410))])
+def test_initial_size_fits_the_screen(make, monkeypatch, size, expected):
+    from PySide6.QtCore import QRect
+
+    class Screen:
+        def availableGeometry(self):
+            return QRect(0, 0, *size)
+
+    monkeypatch.setattr(mod.DeviceReportDialog, "screen", lambda self: Screen())
+    assert make(Build())._initial_size() == expected
+
+
+def test_preview_placeholder(make):
+    assert make(Build()).preview.placeholderText() == tr("rep_empty")
+
+
+def test_edited_report_is_replaced_only_when_confirmed(qapp, make, monkeypatch):
+    build = Build()
+    d = make(build)
+    answers, asked = [False, True], []
+    monkeypatch.setattr(d, "_confirm_replace", lambda: asked.append(1) or answers.pop(0))
+    ready(qapp, d)
+    ready(qapp, d)                                   # untouched: no question
+    assert asked == [] and len(build.calls) == 2 and not d.preview.document().isModified()
+    d.preview.textCursor().insertText("mine ")
+    edited = d.preview.toPlainText()
+    d.create_button.click()                          # No: the edits stay
+    assert len(build.calls) == 2 and d.preview.toPlainText() == edited and d.create_button.isEnabled()
+    ready(qapp, d)                                   # Yes
+    assert len(asked) == 2 and len(build.calls) == 3 and d.preview.toPlainText() == build.text
+
+
+@pytest.mark.parametrize("answer", ["Yes", "No"])
+def test_confirm_box_defaults_to_no_and_is_guarded(make, monkeypatch, answer):
+    seen = {}
+
+    def run(box):
+        seen.update(default=box.standardButton(box.defaultButton()), guarded=dialogs.dialog_open(), text=box.text())
+        return getattr(mod.QMessageBox.StandardButton, answer)
+
+    monkeypatch.setattr(mod.QMessageBox, "exec", run)
+    assert make(Build())._confirm_replace() is (answer == "Yes")
+    assert seen == {"default": mod.QMessageBox.StandardButton.No, "guarded": True, "text": tr("rep_replace")}
+
+
+@pytest.mark.parametrize("end", ["done", "cancel"])
+def test_progress_advances_while_listening(qapp, make, end):
+    total = int(device_report.LISTEN_S)
+    build = Build(hold=True, listening=True)
+    d = make(build)
+    d.create_button.click()
+    assert d.progress.maximum() == 0 and not d._listen_timer.isActive()
+    pump(qapp, lambda: d._listen_timer.isActive())
+    assert d._listen_timer.interval() == 1000 and (d.progress.maximum(), d.progress.value()) == (total, 0)
+    d._tick_listening()
+    assert d.progress.value() == 1 and d.progress.accessibleName() == tr("rep_listening", n=total - 1)
+    for _ in range(total + 2):
+        d._tick_listening()
+    assert d.progress.value() == total and not d._listen_timer.isActive()
+    d._listen_timer.start()
+    if end == "cancel":
+        d.cancel_button.click()
+    build.gate.set()
+    finish(qapp, d)
+    assert not d._listen_timer.isActive() and d.progress.maximum() == 0
+    assert d.progress.accessibleName() == tr("rep_working")
