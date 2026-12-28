@@ -723,7 +723,7 @@ def test_last_scan_is_cleared_with_both_sources_off(rig, real_last_scan):
 def test_reader_names_of_the_report_are_the_scan_names(rig, real_last_scan):
     from taskbar_battery_widget import reader_match
     state, _calls = rig
-    state["infos"] = [scan_info(v) for v in (0x046D, 0x1532, 0x0951, 0x054C, *wireless.EXTRA_VENDOR_IDS)]
+    state["infos"] = [scan_info(v) for v in (0x046D, 0x1532, 0x0951, 0x054C, *wireless.EXTRA_VENDOR_IDS)] + [scan_info(0x3554, 0xF50F)]
     real_scan()
     assert set(reader_match._CHECKS) | {"logitech", "razer"} <= set(real_last_scan()[1])
 

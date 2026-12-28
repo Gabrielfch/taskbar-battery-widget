@@ -131,7 +131,7 @@ def test_xinput_never_idle_cached(monkeypatch):
     ("razer:0555", "1532:0555"), ("razer:0565", "1532:0565"), ("razer:1390", "1532:0565"),
     ("aula:024f", "05ac:024f"), ("aula:024f:a1b2c3", "05ac:024f"),
     ("compx:fa09", "3554:fa09"), ("compx:fa09:a1b2c3", "3554:fa09"),
-    ("areson:fa07", "25a7:fa07"), ("areson:fa08:a1b2c3", "25a7:fa08"),
+    ("areson:fa07", "25a7:fa07"), ("lamzu:f50f", "3554:f50f"), ("areson:fa08:a1b2c3", "25a7:fa08"),
     ("atk:1216", "373b:1216"), ("razert3:0a5b", "1532:0a5b"),
     ("eightbitdo:6013", "2dc8:6013"), ("eightbitdo:6012:a1b2c3", "2dc8:6012"),
     ("eightbitdo:6003", "2dc8:6003"),
@@ -331,7 +331,8 @@ def test_is_beta_device_per_model():
                     "corsair:0a97", "hyperx:1718", "steelseries:12b3",
                     "steelseries:1260", "steelseries:12c2", "steelseries:12e0", "steelseries:1290",
                     "eightbitdo:6000", "eightbitdo:6003", "eightbitdo:6003:abc123", "eightbitdo:6009",
-                    "areson:fa07", "areson:fa08", "areson:fa07:abc123", "razert3:0a5b"):
+                    "areson:fa07", "areson:fa08", "areson:fa07:abc123", "razert3:0a5b", "lamzu:f50f",
+                    "lamzu:f510"):
         assert wireless.is_beta_device(d(beta_id)), beta_id
     assert wireless.is_beta_device(d("sony:05c4", "bluetooth"))
     assert wireless.is_beta_device(d("sony:05c4:abc123", "bluetooth"))

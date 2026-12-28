@@ -24,7 +24,7 @@ EXTRA_VENDOR_IDS = (            # enumerated by their own guarded call: never de
     0x17EF, 0x3837, 0x291D,     # Lenovo, MCHOSE
     0x05AC,                     # AULA F108 Pro 2.4 GHz dongle (05AC:024F, product-filtered)
     0x2DC8,                     # 8BitDo
-    0x3554,                     # Compx 2.4 GHz keyboard receiver (3554:FA09, PID-filtered)
+    0x3554,                     # Compx keyboard receiver (FA09) and LAMZU mice (F50D/F50F/F510, beta), PID-filtered
     0x25A7,                     # Areson 2.4 GHz mouse receivers (25A7:FA07/FA08, beta, PID-filtered)
     0x373B,                     # ATK / VXE NearLink mouse receiver (373B:1216, PID-filtered)
 )
@@ -98,14 +98,14 @@ def set_beta_readers(enabled: bool) -> None:
 
 
 _BETA_PREFIXES = frozenset({"logi", "corsair", "steelseries", "hyperx", "sony", "eightbitdo", "areson",
-                           "razert3"})
+                           "razert3", "lamzu"})
 
 
 def is_beta_device(dev: Device) -> bool:
     """True for a device that only a beta reader produces (per-model flag, see the reader tables)."""
     if str(dev.id).split(":")[0] not in _BETA_PREFIXES:
         return False
-    if str(dev.id).startswith("razert3:"):
+    if str(dev.id).startswith(("razert3:", "lamzu:")):
         return True
     key = dongle_key(dev.id)
     if key is None:
@@ -200,7 +200,7 @@ def dongle_key(device_id: str) -> str | None:
         return f"1532:{parts[1]}"
     fixed = {"sony": 0x054C, "steelseries": 0x1038, "corsair": 0x1B1C, "audeze": 0x3329,
              "jabra": 0x0B0E, "aula": 0x05AC, "eightbitdo": 0x2DC8, "compx": 0x3554,
-             "areson": 0x25A7, "atk": 0x373B, "razert3": 0x1532}
+             "areson": 0x25A7, "atk": 0x373B, "lamzu": 0x3554, "razert3": 0x1532}
     if prefix in fixed and (len(parts) == 2 or (prefix in ("sony", "aula", "eightbitdo", "compx", "areson")
                                                  and len(parts) == 3)):
         return f"{fixed[prefix]:04x}:{parts[1]}"
@@ -604,6 +604,8 @@ def _scan_locked() -> list[Device]:
             add("atk", (0x373B,), lazy("atk"), exp_infos)
             if beta:
                 add("areson", (0x25A7,), lazy("areson"), exp_infos)
+                from .lamzu import PIDS as LAMZU_PIDS       # the vendor id is shared with the keyboards
+                add("lamzu", (0x3554,), lazy("lamzu"), [i for i in exp_infos if i.pid in LAMZU_PIDS])
         logi = [i for i in infos if i.vid == 0x046D]
         if logi and "logitech" in named:
             hs_cancel = threading.Event()       # never cancels the core Logitech readers
@@ -646,6 +648,9 @@ def _scan_locked() -> list[Device]:
         if "areson" in named:                   # same for a cable entry merged into its dongle entry
             from .areson import take_absorbed_ids as take_areson_ids
             absorb("areson", take_areson_ids())
+        if "lamzu" in named:
+            from .lamzu import take_absorbed_ids as take_lamzu_ids
+            absorb("lamzu", take_lamzu_ids())
         _last_scan = (time.monotonic(), outcomes)
         out = apply_cache(_cache, fresh, present, time.monotonic(), grace=_idle_grace_s)
     return _filter_links(dedupe_logitech(out))

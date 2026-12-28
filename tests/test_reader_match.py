@@ -4,7 +4,7 @@ import time
 import pytest
 
 from taskbar_battery_widget import (areson, atk, audeze, aula, compx, corsair, dualsense, eightbitdo, hidpp,
-                                    hyperx, jabra, logitech_headsets, misc_headsets, razer, razer_odessa, razer_t3,
+                                    hyperx, jabra, lamzu, logitech_headsets, misc_headsets, razer, razer_odessa, razer_t3,
                                     reader_match, sony, steelseries)
 from taskbar_battery_widget.hid_win import HidInfo
 
@@ -27,6 +27,7 @@ READERS = {
     "eightbitdo": lambda i, d, f: eightbitdo.read(i, d, handle_factory=f, beta=True),
     "compx": lambda i, d, f: compx.read(i, d, handle_factory=f),
     "atk": lambda i, d, f: atk.read(i, d, handle_factory=f),
+    "lamzu": lambda i, d, f: lamzu.read(i, d, handle_factory=f),
     "areson": lambda i, d, f: areson.read(i, d, handle_factory=f),
     "sony": lambda i, d, f: sony.read(i, d, handle_factory=f, beta=True),
     "dualsense": lambda i, d, f: dualsense.read_dualsense(i, d, handle_factory=f),
@@ -94,6 +95,7 @@ def _positives() -> dict[str, list[HidInfo]]:
     out["eightbitdo"] += [hid(eightbitdo.EIGHTBITDO_VID, p, 1, 5, 64, 64) for p in sorted(eightbitdo.DINPUT_PIDS)]
     out["compx"] = [hid(compx.COMPX_VID, 0xFA09, compx.CONTROL_USAGE_PAGE, compx.CONTROL_USAGE, 20, 20)]
     out["atk"] = [hid(atk.ATK_VID, 0x1216, atk.USAGE_PAGE, atk.USAGE, atk.REPORT_LEN, atk.REPORT_LEN)]
+    out["lamzu"] = [hid(lamzu.COMPX_VID, p, lamzu.USAGE_PAGE, lamzu.USAGE, 17, 17) for p in lamzu.PIDS]
     out["areson"] = [hid(areson.ARESON_VID, p, areson.SEND_USAGE_PAGE, 2, feat=17) for p in areson.PIDS]
     out["areson"] += [hid(areson.ARESON_VID, p, areson.RECV_USAGE_PAGE, 1, in_len=17) for p in areson.PIDS]
     out["dualsense"] = [hid(0x054C, p, 1, 5, 64, 48) for p in sorted(dualsense.DUALSENSE_PIDS)]

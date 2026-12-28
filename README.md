@@ -356,7 +356,7 @@ on real hardware · 🧪 beta reader, **off by default**: runs only when *Settin
 > `"beta_readers": true` in `config.json`). They are: Logitech PRO X 2 / PRO X 3 / G522 LIGHTSPEED headsets; Corsair Void Wireless V2,
 > Virtuoso Max Wireless and HS80 Max Wireless; HyperX Cloud II Wireless
 > Kingston (0951:1718); SteelSeries Arctis 1, 7 and 9 families, Arctis Pro Wireless, Arctis Nova Pro Wireless and Rival 3 Wireless mouse (1038:1830);
-> DualShock 4 over Bluetooth (USB stays on by default); 8BitDo Pro 2, Pro 3, SN30 Pro and SF30 Pro over USB; Areson 2.4 GHz mice (25A7:FA07, 25A7:FA08); Razer BlackShark V3 X Xbox (dongle 1532:0A5B or USB cable 1532:0A54); earbuds that broadcast Google Fast Pair battery adverts (left / right / case; passive Bluetooth LE listening, nothing is ever sent; earbuds whose advert address is unrelated to the paired one are matched by proximity, only when exactly one such headset is connected and its signal is strong (about -65 dBm, roughly the same room or desk), and only when the advert agrees with the level Windows reports (within 10 points; without a Windows level the signal must be stronger, about -60 dBm); this is not authenticated, so it could be mistaken or faked, and nothing is shown when unsure); AirPods / Beats (beta, 10 % steps). The AirPods reading is matched by proximity (strongest nearby advert) and is NOT authenticated: another set very close by can be confused (then nothing is shown), and someone standing very close could fake the level, which would also reach alerts, history and the local API / `status.json`. When Windows already reports a level for the device, that level is kept and the advert only adds the left / right / case parts.
+> DualShock 4 over Bluetooth (USB stays on by default); 8BitDo Pro 2, Pro 3, SN30 Pro and SF30 Pro over USB; Areson 2.4 GHz mice (25A7:FA07, 25A7:FA08); LAMZU Atlantis, Thorn and Maya mice (3554:F50F, 3554:F50D, 3554:F510); Razer BlackShark V3 X Xbox (dongle 1532:0A5B or USB cable 1532:0A54); earbuds that broadcast Google Fast Pair battery adverts (left / right / case; passive Bluetooth LE listening, nothing is ever sent; earbuds whose advert address is unrelated to the paired one are matched by proximity, only when exactly one such headset is connected and its signal is strong (about -65 dBm, roughly the same room or desk), and only when the advert agrees with the level Windows reports (within 10 points; without a Windows level the signal must be stronger, about -60 dBm); this is not authenticated, so it could be mistaken or faked, and nothing is shown when unsure); AirPods / Beats (beta, 10 % steps). The AirPods reading is matched by proximity (strongest nearby advert) and is NOT authenticated: another set very close by can be confused (then nothing is shown), and someone standing very close could fake the level, which would also reach alerts, history and the local API / `status.json`. When Windows already reports a level for the device, that level is kept and the advert only adds the left / right / case parts.
 >
 > **Tell us which devices work and which don't.** Open a
 > [Device report](https://github.com/Gabrielfch/taskbar-battery-widget/issues/new?template=device_report.yml)
@@ -501,6 +501,12 @@ features *Unified Battery* (0x1004), *Battery Status* (0x1000), *Battery Voltage
 | VXE R1 NearLink — "NK mouse NANO dongle" (`373B:1216`; battery % and charging, two read-only queries; matches ATK's web configurator) | ✅ |
 | Other ATK-made mice on the same NearLink receiver (`373B:1216`, e.g. ATK X1S, A9 Plus NK; same protocol assumed) | 🟢 |
 
+### LAMZU mice (3554)
+| Device | Status |
+| --- | --- |
+| Atlantis, Thorn and Maya — USB cable (`3554:F50F`), 1K receiver (`3554:F50D`) or 4K receiver (`3554:F510`) (battery % and charging, one read-only query; protocol taken from public documentation, not confirmed with this app yet) | 🧪 |
+| Maya X and later models (other USB ids and another protocol) | ❌ |
+
 ### 8BitDo (2DC8)
 | Device | Status |
 | --- | --- |
@@ -583,6 +589,7 @@ Protocol facts come from public documentation; this is an independent implementa
 - [SDL](https://github.com/libsdl-org/SDL) (`SDL_hidapi_8bitdo.c`) and [8bitdo-ultimate2-linux](https://github.com/MiguelSanzBr/8bitdo-ultimate2-linux).
 - [qu1ncky/BatteryTray](https://github.com/qu1ncky/BatteryTray) (MIT): the battery query of the Compx 2.4 GHz keyboard receiver (`3554:FA09`).
 - [HeyOkay/HaloBattery](https://github.com/HeyOkay/HaloBattery) (MIT): protocol notes for the ATK NearLink mouse receiver (`373B:1216`).
+- [lavandiI/lamzu-battery](https://github.com/lavandiI/lamzu-battery) (MIT): the battery query of the LAMZU Compx mice (`3554:F50F`).
 
 Code contributions, thank you!
 - [@Lucrilhas](https://github.com/Lucrilhas): AULA F108 Pro, 8BitDo and Razer BlackShark V2 Pro 2023 readers.
@@ -593,7 +600,7 @@ Code contributions, thank you!
 
 ## Disclaimer
 Not affiliated with, endorsed or sponsored by Logitech, Razer, Sony, Microsoft, AULA, 8BitDo, HyperX/HP, SteelSeries,
-Corsair, Audeze, Jabra, Lenovo, MCHOSE, Redragon, ATK or VXE. Brand and product names are used only to indicate compatibility
+Corsair, Audeze, Jabra, Lenovo, MCHOSE, Redragon, ATK, VXE or LAMZU. Brand and product names are used only to indicate compatibility
 and belong to their respective owners.
 
 ## License

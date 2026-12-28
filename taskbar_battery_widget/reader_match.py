@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from . import (areson, atk, audeze, aula, compx, corsair, dualsense, eightbitdo, hidpp, hyperx, jabra,
-               logitech_headsets, misc_headsets, razer, razer_odessa, razer_t3, sony, steelseries)
+               lamzu, logitech_headsets, misc_headsets, razer, razer_odessa, razer_t3, sony, steelseries)
 
 
 @dataclass(frozen=True)
@@ -70,6 +70,8 @@ def known_readers(i) -> list[Match]:
         out.append(Match("compx"))
     if vid == atk.ATK_VID and pid in atk.PIDS:
         out.append(Match("atk"))
+    if vid == lamzu.COMPX_VID and pid in lamzu.PIDS:
+        out.append(Match("lamzu", True))
     if areson._is_mine(i):
         out.append(Match("areson", True))
     if vid == dualsense.SONY_VID:
@@ -123,6 +125,7 @@ _CHECKS = {
     "eightbitdo": lambda i: eightbitdo._select(i, beta=True) is not None,
     "compx": compx._matches,
     "atk": atk._collection_ok,
+    "lamzu": lamzu._collection_ok,
     "areson": _areson_ok,
     "sony": lambda i: sony._select(i) is not None,
     "dualsense": lambda i: dualsense._collection_ok(i) and dualsense._transport(i) is not None,

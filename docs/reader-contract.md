@@ -57,6 +57,17 @@ Rules
   `b[5] >= 2 and b[7] != 0`; level 0 without charging yields no reading. The first reply (or its absence)
   per receiver is logged once per run at INFO as hex for diagnosis.
 
+## Beta reader: LAMZU Compx mice (`lamzu.py`, `3554:F50F` / `F50D` / `F510`)
+- Experimental and off by default: registered by `wireless.py` only when beta readers are enabled. Issue #24
+  (LAMZU Maya on its cable).
+- Collection: usage page `0xFF02`, usage `0x02`, input and output reports of 17 bytes.
+- The ONLY frame that can ever be sent is `08 04 00 ... 00 49`; `_send` raises `ValueError` for anything else
+  (other commands on this channel write the mouse's flash).
+- Reply: report id `08`, command `04`, status 0, bytes adding up to `0x55`; level `b[6]` 1..100, state `b[7]`
+  (0 discharging, 1 charging, 2 full). Anything else yields no reading and the cached value is kept.
+- Cable and one receiver together: one entry, with the receiver's id and the cable's reading.
+- The first reply (and the first silence) per interface is logged once per run at INFO as hex.
+
 ## Beta family: SteelSeries Rival 3 Wireless (`steelseries.py`, family `rival3`, `1038:1830`)
 - Experimental and off by default (`beta=True`): `steelseries.read` skips it unless beta readers are enabled.
   Protocol facts come from public reverse-engineering notes (rivalcfg, GPL: facts only, no code copied).
