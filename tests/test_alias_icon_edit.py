@@ -16,6 +16,9 @@ from taskbar_battery_widget.tray import TrayController
 KEY = visibility_key("dev-1")
 
 
+_open_panels = []
+
+
 @pytest.fixture(autouse=True)
 def _env(tmp_path, monkeypatch, qapp):
     monkeypatch.setattr(ci, "icons_dir", lambda: tmp_path / "icons")
@@ -23,6 +26,10 @@ def _env(tmp_path, monkeypatch, qapp):
     ci.set_maps({}, {})
     i18n.set_language("en")
     yield
+    while _open_panels:             # an open panel would keep the next test's window from activating
+        p = _open_panels.pop()
+        p.close()
+        p.deleteLater()
     ci.set_maps({}, {})
     ci.clear_cache()
 
@@ -187,6 +194,7 @@ def tray_with_panel(tmp_path):
     t = TrayController(cfg)
     t.set_devices([Device(id="dev-1", name="Mouse", kind="mouse", battery=50, connected=True)])
     p = t._ensure_panel()
+    _open_panels.append(p)
     p.show_at(QPoint(300, 300))
     t._refresh_panel()
     return cfg, t, p
