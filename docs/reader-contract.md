@@ -65,7 +65,10 @@ Rules
   (other commands on this channel write the mouse's flash).
 - Reply: report id `08`, command `04`, status 0, bytes adding up to `0x55`; level `b[6]` 1..100, state `b[7]`
   (0 discharging, 1 charging, 2 full). Anything else yields no reading and the cached value is kept.
-- Cable and one receiver together: one entry, with the receiver's id and the cable's reading.
+- Cable and one receiver together: both are asked. One entry (the receiver's id, the cable's reading) when the
+  receiver is silent or its level is within 15 points; two entries otherwise. To confirm a receiver, test it
+  with the cable unplugged. Limits: with two LAMZU mice and the one on the receiver asleep, the cable reading
+  shows under the receiver's entry; of two receivers with the same id only the first is asked.
 - The first reply (and the first silence) per interface is logged once per run at INFO as hex.
 
 ## Beta family: SteelSeries Rival 3 Wireless (`steelseries.py`, family `rival3`, `1038:1830`)

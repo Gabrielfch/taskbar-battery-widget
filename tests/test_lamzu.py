@@ -67,8 +67,19 @@ def run(infos, replies, cancel=None, deadline_s=5.0, **kw):
     return lamzu.read(infos, time.monotonic() + deadline_s, cancel, handle_factory=f), f
 
 
+# battery payloads published for a real Maya: cable (charging) and 4K receiver (discharging)
+MAYA_CABLE = bytes.fromhex("080400000002640110650000000000006d")
+MAYA_RECEIVER = bytes.fromhex("0804000000026400105d00000000000076")
+
+
+def test_published_frames():
+    assert len(MAYA_CABLE) == len(MAYA_RECEIVER) == 17
+    assert lamzu.parse_reply(MAYA_CABLE) == (100, True)
+    assert lamzu.parse_reply(MAYA_RECEIVER) == (100, False)
+
+
 def test_maya_on_its_cable():
-    (d,), f = run([info()], {0xF50F: [reply()]})
+    (d,), f = run([info()], {0xF50F: [MAYA_CABLE]})
     assert (d.id, d.name, d.kind, d.battery, d.charging, d.connected, d.link) == \
         ("lamzu:f50f", "LAMZU MAYA", "mouse", 100, True, True, "usb")
     assert f.sent == [REQUEST]
@@ -125,9 +136,30 @@ def test_cable_and_receiver_are_one_mouse():
     infos = [info(), info(0xF510, product="LAMZU 4K Receiver")]
     (d,), f = run(infos, {0xF50F: [reply(70, 1)], 0xF510: [reply(65, 0)]})
     assert (d.id, d.battery, d.charging) == ("lamzu:f510", 70, True)
-    assert lamzu.take_absorbed_ids() == {"lamzu:f50f"} and len(f.opened) == 1
+    assert lamzu.take_absorbed_ids() == {"lamzu:f50f"} and len(f.opened) == 2
+    (d,), _ = run(infos, {0xF50F: [reply(70, 1)]})              # its mouse is on the cable: silent receiver
+    assert (d.id, d.battery, d.charging) == ("lamzu:f510", 70, True)
     (d,), _ = run(infos, {0xF510: [reply(65, 0)]})              # the cable does not answer
     assert (d.id, d.battery) == ("lamzu:f510", 65) and not lamzu.take_absorbed_ids()
+
+
+def test_two_mice_with_different_levels_stay_apart():
+    out, _ = run([info(), info(0xF510)], {0xF50F: [reply(20, 1)], 0xF510: [reply(90, 0)]})
+    assert {d.id: d.battery for d in out} == {"lamzu:f50f": 20, "lamzu:f510": 90}
+    assert not lamzu.take_absorbed_ids()
+
+
+def test_failures_are_logged_once(caplog):
+    caplog.set_level("INFO", logger=lamzu.__name__)
+
+    def factory(path, in_len=64):
+        raise OSError("private path")
+    for _ in range(2):
+        lamzu.read([info()], time.monotonic() + 5, handle_factory=factory)
+        run([info(0xF510)], {}, write_ok=False)
+    lines = [r.getMessage() for r in caplog.records]
+    assert lines == ["lamzu: f50f could not be read: OSError",
+                     "lamzu: f510 could not be read: the request could not be written"]
 
 
 def test_two_receivers_are_never_merged():

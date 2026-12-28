@@ -40,6 +40,7 @@ REPORT_ID, CMD_BATTERY = 0x08, 0x04
 STATE_CHARGING = 1
 DEVICE_BUDGET_S = 0.8
 REPLY_WAIT_S = 0.5
+SAME_MOUSE_TOLERANCE = 15       # points between the cable and the receiver readings of one mouse
 
 BATTERY_REQUEST = bytes([REPORT_ID, CMD_BATTERY]) + bytes(REPORT_LEN - 3) + b"\x49"
 ALLOWED_REQUESTS = frozenset({BATTERY_REQUEST})
@@ -82,11 +83,21 @@ def _log_first(info, raw: bytes | None) -> None:
         log.info("lamzu: %04x first battery reply: %s", info.pid, raw.hex(" ") if raw else "none")
 
 
+def _log_failure(info, what) -> None:
+    key = f"{path_hash(info.path)}:failed"
+    if key not in _logged:
+        _logged.add(key)
+        log.info("lamzu: %04x could not be read: %s", info.pid, what)
+
+
 def _query(info, deadline: float, cancel, handle_factory) -> tuple[int, bool] | None:
     with handle_factory(info.path, in_len=info.in_len) as h:
         h.drain()
         left = int((deadline - time.monotonic()) * 1000)
-        if _stopped(deadline, cancel) or left <= 0 or not _send(h, BATTERY_REQUEST, min(500, left)):
+        if _stopped(deadline, cancel) or left <= 0:
+            return None
+        if not _send(h, BATTERY_REQUEST, min(500, left)):
+            _log_failure(info, "the request could not be written")
             return None
         end = min(deadline, time.monotonic() + REPLY_WAIT_S)
         while not _stopped(end, cancel):
@@ -121,8 +132,9 @@ def read(infos, deadline: float, cancel: threading.Event | None = None,
          handle_factory=None) -> list[Device]:
     """Read every supported LAMZU cable / receiver in `infos` (beta). Never raises.
 
-    One cable and one receiver at the same time are the same mouse: the receiver entry is kept (alias,
-    icon and history), with the level and the charging state read over the cable.
+    A cable and one receiver are taken as the same mouse when the receiver does not answer (its mouse is
+    on the cable) or answers a similar level: the receiver entry is kept (alias, icon and history), with
+    the level and the charging state read over the cable.
     """
     global _absorbed_ids
     _absorbed_ids = frozenset()
@@ -134,23 +146,25 @@ def read(infos, deadline: float, cancel: threading.Event | None = None,
         for i in sorted((x for x in infos or () if _collection_ok(x)), key=lambda x: x.path):
             first.setdefault(i.pid, i)
         receivers = [first[p] for p in RECEIVER_PIDS if p in first]
-        out: list[Device] = []
+        read_: dict[int, tuple[int, bool]] = {}
         for i in ([first[CABLE_PID]] if CABLE_PID in first else []) + receivers:
             if _stopped(deadline, cancel):
                 break
             try:
                 res = _query(i, min(deadline, time.monotonic() + DEVICE_BUDGET_S), cancel, handle_factory)
-            except Exception:
+            except Exception as e:
                 log.debug("lamzu read failed for %04x", i.pid, exc_info=True)
+                _log_failure(i, type(e).__name__)
                 continue
-            if res is None:
-                continue
-            if i.pid == CABLE_PID and len(receivers) == 1:
-                dev = _device(receivers[0], res)
+            if res is not None:
+                read_[i.pid] = res
+        cable = read_.get(CABLE_PID)
+        if cable is not None and len(receivers) == 1:
+            other = read_.get(receivers[0].pid)
+            if other is None or abs(other[0] - cable[0]) <= SAME_MOUSE_TOLERANCE:
                 _absorbed_ids = frozenset({f"lamzu:{CABLE_PID:04x}"})
-                return [dev]
-            out.append(_device(i, res))
-        return out
+                return [_device(receivers[0], cable)]
+        return [_device(first[pid], res) for pid, res in read_.items()]
     except Exception:
         log.debug("lamzu scan failed", exc_info=True)
         return []
