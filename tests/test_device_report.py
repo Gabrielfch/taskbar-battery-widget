@@ -566,11 +566,18 @@ def hung(release, calls, result=None):
     return fn
 
 
+def past_its_budget(name):
+    """Age the hung call: right after a time-out it can still be a clock tick inside its budget, and is waited for."""
+    call, start = dr._inflight[name]
+    dr._inflight[name] = (call, start - 60)
+
+
 def test_hung_enumeration(release):
     calls = []
     fn = hung(release, calls, [])
     text = timed(lambda: report(enumerate_fn=fn, enum_s=0.1, listen_too=True))
     assert section(text, "HID interfaces").endswith("Not available: timed out")
+    past_its_budget("enum")
     text = timed(lambda: report(enumerate_fn=fn, enum_s=0.1))
     assert "Not available: still hung from an earlier report" in text
     assert len(calls) == 1
@@ -582,6 +589,7 @@ def test_hung_bluetooth(release):
     text = timed(lambda: report([hid()], bt=fn, bt_s=0.1))
     assert section(text, "Paired Bluetooth devices") == "Not available: timed out"
     assert "1234:5678" in text
+    past_its_budget("bluetooth")
     text = timed(lambda: report([hid()], bt=fn, bt_s=0.1))
     assert section(text, "Paired Bluetooth devices") == "Not available: still hung from an earlier report"
     assert len(calls) == 1
@@ -882,7 +890,7 @@ def test_a_cancelled_call_past_its_budget_is_hung(release):
         release.wait(30)
         return []
     timed(lambda: report(enumerate_fn=enum, cancel=cancel, enum_s=0.2))
-    time.sleep(0.25)                            # longer than the budget of the call
+    past_its_budget("enum")
     text = timed(lambda: report(enumerate_fn=enum, enum_s=0.2))
     assert "Not available: still hung from an earlier report" in text and len(calls) == 1
 
