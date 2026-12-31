@@ -24,6 +24,7 @@ READERS = {
     "jabra": lambda i, d, f: jabra.read(i, d, handle_factory=f),
     "misc": lambda i, d, f: misc_headsets.read(i, d, handle_factory=f),
     "aula": lambda i, d, f: aula.read(i, d, handle_factory=f),
+    "msi": lambda i, d, f: aula.read(i, d, handle_factory=f, msi=True),
     "eightbitdo": lambda i, d, f: eightbitdo.read(i, d, handle_factory=f, beta=True),
     "compx": lambda i, d, f: compx.read(i, d, handle_factory=f),
     "atk": lambda i, d, f: atk.read(i, d, handle_factory=f),
@@ -90,8 +91,10 @@ def _positives() -> dict[str, list[HidInfo]]:
                    for (v, p), m in sorted(misc_headsets.MODELS.items())]
     out["aula"] = [hid(aula.AULA_DONGLE_VID, aula.AULA_F108PRO_PID, aula.RF_USAGE_PAGE, aula.RF_USAGE, 33, 33,
                        product="F108Pro Dongle")]
-    out["eightbitdo"] = [hid(eightbitdo.EIGHTBITDO_VID, eightbitdo.U2_DONGLE_PID, eightbitdo.VENDOR_DONGLE_PAGE,
-                             eightbitdo.VENDOR_USAGE, 64, 64)]
+    out["msi"] = [hid(aula.MSI_VID, aula.MSI_TKL_PID, aula.RF_USAGE_PAGE, aula.RF_USAGE, 33, 33)]
+    out["eightbitdo"] = [hid(eightbitdo.EIGHTBITDO_VID, p, eightbitdo.VENDOR_DONGLE_PAGE,
+                             eightbitdo.VENDOR_USAGE, 64, 64)
+                         for p in (eightbitdo.U2_DONGLE_PID, eightbitdo.U3CP_DONGLE_PID)]
     out["eightbitdo"] += [hid(eightbitdo.EIGHTBITDO_VID, p, 1, 5, 64, 64) for p in sorted(eightbitdo.DINPUT_PIDS)]
     out["compx"] = [hid(compx.COMPX_VID, 0xFA09, compx.CONTROL_USAGE_PAGE, compx.CONTROL_USAGE, 20, 20)]
     out["atk"] = [hid(atk.ATK_VID, 0x1216, atk.USAGE_PAGE, atk.USAGE, atk.REPORT_LEN, atk.REPORT_LEN)]
@@ -202,3 +205,9 @@ def test_known_readers_covers_every_positive():
             listed = {m.reader for m in reader_match.known_readers(info)}
             unlisted_pid = reader in ("logitech", "razer") and info.pid in (0x1234, 0x7777)
             assert reader in listed or unlisted_pid, (reader, info)
+
+
+@pytest.mark.parametrize("reader,pid", [("lamzu", 0xF5F7), ("eightbitdo", 0x2069), ("msi", 0x0CA0)])
+def test_new_devices_are_reported_as_beta(reader, pid):
+    matches = [m for i in POSITIVES[reader] if i.pid == pid for m in reader_match.matching_readers(i)]
+    assert matches and all(m.reader == reader and m.beta for m in matches)

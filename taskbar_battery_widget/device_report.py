@@ -42,6 +42,7 @@ USAGE_KEYPAD = 0x0007
 QMK_CONSOLE = (0xFF31, 0x0074)          # keyboard firmware debug text: may spell out the pressed keys
 VIA_RAW = (0xFF60, 0x0061)              # keyboard configurators read macros (stored text) through it
 LOGITECH_PAGES = (0xFF00, 0xFF43, 0xFFA0)       # replies to G HUB or to this app may carry the unit id
+EIGHTBITDO_VENDOR = (0x2DC8, 0xFFA0)     # (vid, page): replies to this app may carry the unit id
 SECURITY_VIDS = (0x1050, 0x20A0, 0x2C97, 0x534C, 0x2B24, 0xD13E)   # Yubico, Nitrokey, Ledger, Trezor, KeepKey, Coldcard
 SECURITY_IDS = ((0x1209, 0x53C1), (0x1D50, 0x60FC), (0x03EB, 0x2403))     # Trezor, OnlyKey, BitBox02
 MAX_COLLECTIONS = 32
@@ -178,6 +179,8 @@ def listenable(info: HidInfo) -> bool:
     if (info.usage_page, info.usage) in (QMK_CONSOLE, VIA_RAW):
         return False
     if info.vid in SECURITY_VIDS or (info.vid, info.pid) in SECURITY_IDS:
+        return False
+    if (info.vid, info.usage_page) == EIGHTBITDO_VENDOR:
         return False
     return not (info.vid == 0x046D and info.usage_page in LOGITECH_PAGES)
 

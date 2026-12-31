@@ -299,3 +299,98 @@ def test_never_raises():
         raise OSError("device gone")
     assert eb.read([vinfo(0x6013, 0xFFA0)], time.monotonic() + 1, None, handle_factory=boom) == []
     assert eb.read(None, time.monotonic() + 1, None, handle_factory=boom) == []
+
+
+# ------------------------------------------------------------------ Ultimate 3C+ (beta, 2.4 GHz)
+U3CP_REQUEST = bytes.fromhex("8185c0").ljust(64, b"\x00")
+# published reply prefix (57 %); the tail is unknown, so it is zero-filled and the CRC recomputed
+U3CP_PREFIX = bytes.fromhex("02050000c0002e0021502e00000000000000" "6620003964000000")
+
+
+def u3cp_reply(pct=57, length=46, kind=5):
+    b = bytearray(U3CP_PREFIX.ljust(64, b"\x00"))
+    b[1], b[6], b[21] = kind, length, pct
+    crc = eb.crc16_modbus(bytes(b[18:18 + length]))
+    b[8], b[9] = crc & 0xFF, crc >> 8
+    return bytes(b)
+
+
+def u3cp_info(**kw):
+    kw.setdefault("product", "8BitDo Ultimate 3C+ Wireless Controller")
+    return vinfo(0x2069, path=r"\\?\hid#vid_2dc8&pid_2069#1", **kw)
+
+
+def test_crc16_modbus_standard_vector():
+    assert eb.crc16_modbus(b"123456789") == 0x4B37
+
+
+def test_u3cp_parse():
+    assert eb.parse_u3cp_status(u3cp_reply()) == 57
+    assert eb.parse_u3cp_status(u3cp_reply(100, length=6, kind=4)) == 100
+    bad_crc = bytearray(u3cp_reply())
+    bad_crc[8] ^= 1
+    bad = [None, b"", u3cp_reply()[:63], bytes(64), bytes(bad_crc), u3cp_reply(0), u3cp_reply(101),
+           u3cp_reply(length=5), u3cp_reply(kind=6)]
+    for index, value in ((0, 0x03), (4, 0xC1), (6, 47)):
+        b = bytearray(u3cp_reply())
+        b[index] = value
+        bad.append(bytes(b))
+    for raw in bad:
+        assert eb.parse_u3cp_status(raw) is None
+
+
+def test_u3cp_reads_with_its_only_request():
+    h = FakeHandle(lambda p: [u3cp_reply()])
+    [d] = run(h, [u3cp_info()], beta=True)
+    assert h.sent == [U3CP_REQUEST]
+    assert (d.id, d.name, d.kind, d.battery, d.charging, d.connected, d.link) == (
+        "eightbitdo:2069", "8BitDo Ultimate 3C+ Wireless Controller", "gamepad", 57, False, True, "2.4ghz")
+    [d] = run(FakeHandle(lambda p: [u3cp_reply()]), [u3cp_info(product="")], beta=True)
+    assert d.name == "8BitDo Ultimate 3C+"
+
+
+def test_u3cp_silence_is_no_reading_after_one_retry():
+    h = FakeHandle(lambda p: [])
+    assert run(h, [u3cp_info()], beta=True) == []
+    assert h.sent == [U3CP_REQUEST] * 2 and h.features == []
+
+
+def test_u3cp_is_not_opened_without_beta():
+    h = FakeHandle(lambda p: [u3cp_reply()])
+    assert eb._select(u3cp_info(), beta=False) is None
+    assert run(h, [u3cp_info()]) == [] and h.opened == 0 and h.sent == []
+
+
+@pytest.mark.parametrize("kw", [dict(page=0xFF7A), dict(usage=2), dict(in_len=32), dict(out_len=0)])
+def test_u3cp_collection_must_match(kw):
+    assert eb._select(u3cp_info(**kw), beta=True) is None
+
+
+def test_each_dongle_only_accepts_its_own_requests():
+    u2, u3 = eb._ReadOnly(FakeHandle()), eb._ReadOnly(FakeHandle(), eb._U3CP_PACKETS)
+    with pytest.raises(ValueError):
+        u2.write(U3CP_REQUEST)
+    for command in (eb.CMD_IDENTIFY, eb.CMD_PAD_STATUS):
+        with pytest.raises(ValueError):
+            u3.write(eb.build_request(command))
+    assert u3.write(U3CP_REQUEST)
+
+
+@pytest.mark.parametrize("answer", [True, False])
+def test_u3cp_first_reply_is_logged_once(monkeypatch, caplog, answer):
+    monkeypatch.setattr(eb, "_logged", set())
+    caplog.set_level("INFO", logger=eb.__name__)
+    for _ in range(2):
+        run(FakeHandle(lambda p: [u3cp_reply()] if answer else []), [u3cp_info()], beta=True)
+    [line] = [r.getMessage() for r in caplog.records]
+    assert line.startswith("8bitdo: 2069 first battery reply: ")
+    assert line.endswith(" ??" * 6) if answer else line.endswith(": none")
+    assert "vid_" not in line
+
+
+def test_u3cp_log_skips_unrelated_reports(monkeypatch, caplog):
+    monkeypatch.setattr(eb, "_logged", set())
+    caplog.set_level("INFO", logger=eb.__name__)
+    run(FakeHandle(lambda p: [b"\x02\x05\x00\x00\x11" + b"\xaa" * 59, u3cp_reply()]), [u3cp_info()], beta=True)
+    [line] = [r.getMessage() for r in caplog.records]
+    assert " c0 " in line and "aa aa" not in line

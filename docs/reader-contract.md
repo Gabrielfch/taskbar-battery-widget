@@ -57,19 +57,37 @@ Rules
   `b[5] >= 2 and b[7] != 0`; level 0 without charging yields no reading. The first reply (or its absence)
   per receiver is logged once per run at INFO as hex for diagnosis.
 
-## Beta reader: LAMZU Compx mice (`lamzu.py`, `3554:F50F` / `F50D` / `F510`)
-- Experimental and off by default: registered by `wireless.py` only when beta readers are enabled. Issue #24
-  (LAMZU Maya on its cable).
+## Beta reader: LAMZU and Scyrox Compx mice (`lamzu.py`, `3554:F50F` / `F50D` / `F510` / `F5F6` / `F5F7`)
+- Experimental and off by default: registered by `wireless.py` only when beta readers are enabled. Issues #24
+  (LAMZU Maya on its cable) and #28 (Scyrox V6: cable `F5F6`, receiver `F5F7`). Not confirmed with this app
+  yet. Both brands keep the `lamzu:` id prefix.
 - Collection: usage page `0xFF02`, usage `0x02`, input and output reports of 17 bytes.
 - The ONLY frame that can ever be sent is `08 04 00 ... 00 49`; `_send` raises `ValueError` for anything else
   (other commands on this channel write the mouse's flash).
 - Reply: report id `08`, command `04`, status 0, bytes adding up to `0x55`; level `b[6]` 1..100, state `b[7]`
   (0 discharging, 1 charging, 2 full). Anything else yields no reading and the cached value is kept.
-- Cable and one receiver together: both are asked. One entry (the receiver's id, the cable's reading) when the
+- Cable and one receiver of the same brand together: both are asked (brands are never merged). One entry (the receiver's id, the cable's reading) when the
   receiver is silent or its level is within 15 points; two entries otherwise. To confirm a receiver, test it
-  with the cable unplugged. Limits: with two LAMZU mice and the one on the receiver asleep, the cable reading
+  with the cable unplugged. Limits: with two mice of one brand and the one on the receiver asleep, the cable reading
   shows under the receiver's entry; of two receivers with the same id only the first is asked.
 - The first reply (and the first silence) per interface is logged once per run at INFO as hex.
+
+## Beta reader: 8BitDo Ultimate 3C+ dongle (`eightbitdo.py`, `2DC8:2069`)
+- Experimental and off by default, not confirmed with this app yet. Issue #25.
+- Collection: usage page `0xFFA0`, usage `0x01`, 64-byte input and output reports.
+- The ONLY frame that can be sent to this dongle is `81 85 C0` zero-padded to 64 bytes (repeated once when
+  unanswered), and no other device receives it.
+- Reply: `[0]` `02`, `[1]` `04` or `05`, `[4]` `C0`, `[6]` payload length 6..46, `[8..9]` CRC-16/MODBUS
+  (little-endian) over the payload that starts at byte 18; battery at `[21]` (1..100). No charging state.
+- No reply means no reading, not "disconnected" (with the controller off the dongle becomes `207D`). The first
+  reply (or silence) per interface is logged once per run at INFO, with the bytes from 26 on masked.
+
+## Beta reader: MSI FORGE TKL W (`aula.py`, `0DB0:0CA0`)
+- Experimental and off by default: registered by `wireless.py` as reader `msi` only when beta readers are
+  enabled. Issue #27. Untested on hardware, not confirmed with this app yet.
+- Collection: exact VID:PID, usage page `0xFF60`, usage `0x61`, 33-byte reports; no product string required.
+- Same protocol and single whitelisted `0x20` query as the AULA F108 Pro; level 0 means unknown (no reading).
+- The first reply (or silence) per interface is logged once per run at INFO as hex (32 bytes).
 
 ## Beta family: SteelSeries Rival 3 Wireless (`steelseries.py`, family `rival3`, `1038:1830`)
 - Experimental and off by default (`beta=True`): `steelseries.read` skips it unless beta readers are enabled.
@@ -145,7 +163,7 @@ Rules
 - Optional listening: input reports of vendor-defined collections (usage page >= `0xFF00`), on handles opened
   with `HidHandle(listen_only=True)` (no write access; `write`, `set_feature`, `get_feature` and
   `get_input_report` raise). Never keyboard, mouse or other standard collections, the QMK console (`0xFF31/0x74`),
-  VIA (`0xFF60/0x61`), Logitech HID++ / Centurion (replies may carry a unit id), known security keys and
+  VIA (`0xFF60/0x61`), Logitech HID++ / Centurion and the 8BitDo `0xFFA0` channel (replies may carry a unit id), known security keys and
   hardware wallets, nor a source that is switched off.
 - Some keyboards repeat keystrokes in a vendor collection: for a device that has a keyboard or keypad collection
   only the bytes that never changed are shown (`??` for the others) and no report count. For the rest, contents

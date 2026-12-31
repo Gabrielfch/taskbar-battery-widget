@@ -185,8 +185,10 @@ def _interface_paths() -> list[str]:
 _USB_ONLY_PIDS: dict[int, tuple[int, ...]] = {
     0x05AC: (0x024F,),          # AULA F108 Pro 2.4 GHz dongle ("F108Pro Dongle")
     0x3554: (0xFA09,            # Compx keyboard receiver (AULA F75)
-             0xF50D, 0xF50F, 0xF510),   # LAMZU Compx mice (beta reader)
+             0xF50D, 0xF50F, 0xF510,    # LAMZU Compx mice (beta reader)
+             0xF5F6, 0xF5F7),           # Scyrox V6 (same beta reader)
     0x25A7: (0xFA07, 0xFA08),   # Areson 2.4 GHz mouse receivers (beta reader)
+    0x0DB0: (0x0CA0,),          # MSI FORGE TKL W 2.4 GHz dongle (beta reader)
 }
 
 

@@ -64,7 +64,10 @@ def known_readers(i) -> list[Match]:
         out.append(Match("misc"))
     if (vid, pid) == (aula.AULA_DONGLE_VID, aula.AULA_F108PRO_PID):
         out.append(Match("aula"))
-    if vid == eightbitdo.EIGHTBITDO_VID and (pid == eightbitdo.U2_DONGLE_PID or pid in eightbitdo.DINPUT_PIDS):
+    if (vid, pid) == (aula.MSI_VID, aula.MSI_TKL_PID):
+        out.append(Match("msi", True))
+    if vid == eightbitdo.EIGHTBITDO_VID and (pid in (eightbitdo.U2_DONGLE_PID, eightbitdo.U3CP_DONGLE_PID)
+                                             or pid in eightbitdo.DINPUT_PIDS):
         out.append(Match("eightbitdo", pid in eightbitdo.BETA_PIDS))
     if vid == compx.COMPX_VID and pid in compx.KEYBOARD_RECEIVER_PIDS:
         out.append(Match("compx"))
@@ -122,6 +125,7 @@ _CHECKS = {
     "jabra": lambda i: jabra._collection_ok(jabra.MODELS[i.pid], i),
     "misc": lambda i: misc_headsets._matches(i) is not None,
     "aula": aula._matches,
+    "msi": aula._matches_msi,
     "eightbitdo": lambda i: eightbitdo._select(i, beta=True) is not None,
     "compx": compx._matches,
     "atk": atk._collection_ok,

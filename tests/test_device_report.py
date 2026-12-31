@@ -1042,3 +1042,9 @@ def test_hyperx_level_while_charging_is_marked(monkeypatch):
     from taskbar_battery_widget import hyperx
     text = report([hid(0x0951, 0x1723, hyperx.VENDOR_PAGE, 1, hyperx.REPORT_LEN, hyperx.REPORT_LEN)])
     assert "may be from before charging" in text
+
+
+def test_the_8bitdo_vendor_channel_is_not_listened_to():
+    """Its replies to this app's own battery query may carry the unit id."""
+    assert not dr.listenable(hid(0x2DC8, 0x2069, page=0xFFA0))
+    assert dr.listenable(hid(0x1234, 0x2069, page=0xFFA0))

@@ -135,6 +135,8 @@ def test_xinput_never_idle_cached(monkeypatch):
     ("atk:1216", "373b:1216"), ("razert3:0a5b", "1532:0a5b"),
     ("eightbitdo:6013", "2dc8:6013"), ("eightbitdo:6012:a1b2c3", "2dc8:6012"),
     ("eightbitdo:6003", "2dc8:6003"),
+    ("eightbitdo:2069", "2dc8:2069"), ("lamzu:f5f7", "3554:f5f7"), ("msi:0ca0", "0db0:0ca0"),
+    ("msi:0ca0:a1b2c3", "0db0:0ca0"),
 ])
 def test_dongle_key_every_prefix(dev_id, key):
     assert wireless.dongle_key(dev_id) == key
@@ -332,7 +334,8 @@ def test_is_beta_device_per_model():
                     "steelseries:1260", "steelseries:12c2", "steelseries:12e0", "steelseries:1290",
                     "eightbitdo:6000", "eightbitdo:6003", "eightbitdo:6003:abc123", "eightbitdo:6009",
                     "areson:fa07", "areson:fa08", "areson:fa07:abc123", "razert3:0a5b", "lamzu:f50f",
-                    "lamzu:f510"):
+                    "lamzu:f510",
+                    "lamzu:f5f6", "lamzu:f5f7", "eightbitdo:2069", "msi:0ca0", "msi:0ca0:abc123"):
         assert wireless.is_beta_device(d(beta_id)), beta_id
     assert wireless.is_beta_device(d("sony:05c4", "bluetooth"))
     assert wireless.is_beta_device(d("sony:05c4:abc123", "bluetooth"))
@@ -350,7 +353,7 @@ def test_turning_beta_off_purges_cached_beta_devices_and_snapshot_hides_them():
     wireless.reset_cache()
     beta_devs = [dev("logi:0af7"), dev("corsair:2a08"), dev("hyperx:1718"),
                  dev("steelseries:1260"), dev("sony:05c4", link="bluetooth"),
-                 dev("eightbitdo:6003", link="usb")]
+                 dev("eightbitdo:6003", link="usb"), dev("eightbitdo:2069"), dev("lamzu:f5f7"), dev("msi:0ca0")]
     keep = [dev("logi:0a66"), dev("corsair:0a14"), dev("hyperx:16c4"), dev("hyperx:098d"),
             dev("sony:0d5e"), dev("jabra:2e56"), dev("steelseries:220e"),
             dev("sony:05c4:usb", link="usb"), dev("eightbitdo:6013"), dev("eightbitdo:6012", link="usb")]
@@ -402,3 +405,17 @@ def test_areson_reader_runs_only_with_beta(rig):
     wireless.set_beta_readers(True)
     real_scan()
     assert "areson" in names(calls)
+
+
+@pytest.mark.parametrize("beta", [True, False])
+def test_msi_is_a_separate_beta_reader(rig, monkeypatch, beta):
+    from taskbar_battery_widget import aula
+    state, _calls = rig
+    seen = []
+    monkeypatch.setattr(aula, "read", lambda i, d, c=None, **k:
+                        seen.append((sorted(x.vid for x in i), k.get("msi", False))) or [])
+    monkeypatch.setattr(wireless, "_beta", beta)
+    state["infos"] = [info(0x05AC, 0x024F), info(0x0DB0, 0x0CA0)]
+    real_scan()
+    expected = [([0x05AC], False)] + ([([0x0DB0], True)] if beta else [])
+    assert sorted(seen) == sorted(expected)

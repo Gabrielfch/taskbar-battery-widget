@@ -1,4 +1,4 @@
-"""Direct battery reader for the AULA F108 Pro wireless keyboard 2.4 GHz dongle.
+"""Direct battery reader for the AULA F108 Pro 2.4 GHz dongle and, in beta, the MSI FORGE TKL W one.
 
 The F108 Pro 2.4 GHz receiver enumerates with USB IDs ``05AC:024F`` (shared with Apple's
 Aluminium Keyboard and several unrelated clones) and product string ``"F108Pro Dongle"``.
@@ -20,6 +20,11 @@ Protocol facts come from MIT-licensed public documentation (``parsiya/f108-pro``
 ``deddroid/ak820-rs``, ``wsclx/ak820pro-modder`` and ``gha-projects/ak820-mac``) and live
 hardware verification; this is an independent implementation and only the whitelisted ``0x20``
 battery query can ever be sent.
+
+The MSI FORGE TKL W dongle (``0DB0:0CA0``) uses the same collection, request and reply. It is a beta
+reader (``read(..., msi=True)``), matched by exact VID:PID and collection with no product string
+requirement, and not confirmed with this app yet. Protocol facts published for this VID:PID by
+Wireless-Device-Battery-Monitor (GPL-3.0-or-later), used only as a reference.
 """
 from __future__ import annotations
 
@@ -36,6 +41,8 @@ log = logging.getLogger(__name__)
 AULA_DONGLE_VID = 0x05AC
 AULA_F108PRO_PID = 0x024F
 VENDOR_IDS: tuple[int, ...] = (AULA_DONGLE_VID,)
+MSI_VID = 0x0DB0
+MSI_TKL_PID = 0x0CA0
 
 RF_USAGE_PAGE = 0xFF60
 RF_USAGE = 0x0061
@@ -47,10 +54,14 @@ ALLOWED_ORDERS = frozenset({ORDER_BATTERY})
 
 EXPECTED_PRODUCT = "f108pro dongle"
 DEFAULT_NAME = "AULA F108 Pro"
+MSI_DEFAULT_NAME = "MSI FORGE TKL W"
+LOG_BYTES = 32
 DEVICE_BUDGET_S = 1.2
 ATTEMPT_WAIT_MS = 350
 MAX_ATTEMPTS = 3
 MAX_SKIPPED_REPORTS = 8
+
+_logged: set[str] = set()       # MSI interfaces whose first reply (or silence) was already logged
 
 
 def checksum(payload31: bytes) -> int:
@@ -94,24 +105,38 @@ def _is_f108pro_product(product: str) -> bool:
     return " ".join((product or "").lower().split()) == EXPECTED_PRODUCT
 
 
-def _matches(info) -> bool:
-    if getattr(info, "vid", 0) != AULA_DONGLE_VID or getattr(info, "pid", 0) != AULA_F108PRO_PID:
+def _collection_ok(info, vid: int, pid: int) -> bool:
+    if getattr(info, "vid", 0) != vid or getattr(info, "pid", 0) != pid:
         return False
     if _is_bluetooth_path(getattr(info, "path", "") or ""):
         return False
     if getattr(info, "usage_page", 0) != RF_USAGE_PAGE or getattr(info, "usage", 0) != RF_USAGE:
         return False
-    if getattr(info, "in_len", 0) != RF_REPORT_LEN or getattr(info, "out_len", 0) != RF_REPORT_LEN:
-        return False
-    return _is_f108pro_product(getattr(info, "product", "") or "")
+    return getattr(info, "in_len", 0) == RF_REPORT_LEN and getattr(info, "out_len", 0) == RF_REPORT_LEN
 
 
-def _display_name(product: str) -> str:
+def _matches(info) -> bool:
+    return (_collection_ok(info, AULA_DONGLE_VID, AULA_F108PRO_PID)
+            and _is_f108pro_product(getattr(info, "product", "") or ""))
+
+
+def _matches_msi(info) -> bool:
+    return _collection_ok(info, MSI_VID, MSI_TKL_PID)
+
+
+def _display_name(product: str, default: str = DEFAULT_NAME) -> str:
     clean = sanitize_name(product or "")
     low = clean.lower()
     if not clean or "dongle" in low or "receiver" in low:
-        return DEFAULT_NAME
+        return default
     return clean
+
+
+def _log_first(info, raw: bytes | None) -> None:
+    key = f"{path_hash(info.path)}:{raw is not None}"      # a sleeping keyboard must not hide its first reply
+    if key not in _logged:
+        _logged.add(key)
+        log.info("msi: %04x first battery reply: %s", info.pid, raw[:LOG_BYTES].hex(" ") if raw else "none")
 
 
 class _ReadOnly:
@@ -137,8 +162,8 @@ def _expired(deadline: float, cancel: threading.Event | None) -> bool:
     return (cancel is not None and cancel.is_set()) or time.monotonic() >= deadline
 
 
-def _query_once(h: _ReadOnly, deadline: float,
-                cancel: threading.Event | None) -> tuple[str, int | None] | None:
+def _query_once(h: _ReadOnly, deadline: float, cancel: threading.Event | None,
+                seen: list[bytes] | None = None) -> tuple[str, int | None] | None:
     if _expired(deadline, cancel):
         return None
     req = build_request(ORDER_BATTERY)
@@ -156,6 +181,9 @@ def _query_once(h: _ReadOnly, deadline: float,
         r = h.read(timeout_ms=max(1, min(ATTEMPT_WAIT_MS, wait_ms)))
         if r is None:
             return None
+        # only answers to this query: other programs' replies on this channel may hold stored text
+        if seen is not None and r[:2] == bytes([REPORT_ID, ORDER_BATTERY]):
+            seen.append(bytes(r))
         parsed = parse_battery_reply(r)
         if parsed is not None:
             return parsed
@@ -163,26 +191,29 @@ def _query_once(h: _ReadOnly, deadline: float,
 
 
 def _read_one(info, deadline: float, cancel: threading.Event | None,
-              handle_factory) -> tuple[str, Device] | None:
+              handle_factory, msi: bool = False) -> tuple[str, Device] | None:
     phash = path_hash(info.path)
     with handle_factory(info.path, in_len=RF_REPORT_LEN) as raw:
         h = _ReadOnly(raw)
         pct: int | None = None
+        seen: list[bytes] = []
         for _ in range(MAX_ATTEMPTS):
             if _expired(deadline, cancel):
                 break
-            res = _query_once(h, deadline, cancel)
+            res = _query_once(h, deadline, cancel, seen)
             if res is not None and res[0] == "ok":
                 pct = res[1]
                 break
             if res is not None and res[0] == "unknown":
                 # Receiver answered 0 % ("unknown" while keyboard is asleep): do not spam retries
                 break
+    if msi and (seen or cancel is None or not cancel.is_set()):
+        _log_first(info, seen[0] if seen else None)
     if pct is None:
         return None
     dev = Device(
-        id=f"aula:{info.pid:04x}",
-        name=_display_name(getattr(info, "product", "") or ""),
+        id=f"{'msi' if msi else 'aula'}:{info.pid:04x}",
+        name=_display_name(getattr(info, "product", "") or "", MSI_DEFAULT_NAME if msi else DEFAULT_NAME),
         kind="keyboard",
         battery=pct,
         charging=False,
@@ -194,13 +225,17 @@ def _read_one(info, deadline: float, cancel: threading.Event | None,
 
 
 def read(infos, deadline: float, cancel: threading.Event | None = None,
-         handle_factory=None) -> list[Device]:
-    """Read every supported AULA 2.4 GHz dongle in ``infos``. Never raises."""
+         handle_factory=None, msi: bool = False) -> list[Device]:
+    """Read every supported AULA 2.4 GHz dongle in ``infos``, or with ``msi`` the MSI one instead (beta).
+
+    Never raises.
+    """
     try:
         if handle_factory is None:
             from .hid_win import HidHandle
             handle_factory = HidHandle
-        mine = [i for i in (infos or ()) if _matches(i)]
+        match = _matches_msi if msi else _matches
+        mine = [i for i in (infos or ()) if match(i)]
         done: set[str] = set()
         rank: dict[str, int] = {}
         out: list[Device] = []
@@ -212,7 +247,7 @@ def read(infos, deadline: float, cancel: threading.Event | None = None,
                 continue
             try:
                 res = _read_one(i, min(deadline, time.monotonic() + DEVICE_BUDGET_S),
-                                cancel, handle_factory)
+                                cancel, handle_factory, msi)
             except Exception:
                 log.debug("aula read failed for %04x:%04x", i.vid, i.pid, exc_info=True)
                 continue

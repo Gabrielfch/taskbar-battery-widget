@@ -1,7 +1,9 @@
-"""Battery reader for LAMZU mice of the Compx generation: Atlantis, Thorn and Maya (beta).
+"""Battery reader for Compx mice: LAMZU Atlantis, Thorn and Maya, and Scyrox V6 (beta).
 
-USB ids ``3554:F50F`` (the mouse on its cable), ``3554:F50D`` (1K receiver) and ``3554:F510`` (4K
+LAMZU: ``3554:F50F`` (the mouse on its cable), ``3554:F50D`` (1K receiver) and ``3554:F510`` (4K
 receiver). The Maya X and later models use other ids and another protocol: not handled here.
+Scyrox V6: ``3554:F5F6`` (cable) and ``3554:F5F7`` ("SCYROX 8K Dongle"). Both brands speak the same
+protocol; a cable and a receiver are only ever taken as one mouse within the same brand.
 
 Protocol (Compx "report 8", vendor collection usage page ``0xFF02`` usage ``0x0002``, 17-byte input and
 output reports, report id included; the bytes of a valid frame add up to ``0x55`` mod 256):
@@ -15,13 +17,15 @@ A sleeping mouse does not answer through its receiver: no reading, and the cache
 
 That one read request is the only frame that can ever be sent: on the same channel other commands write
 the mouse's flash. Protocol facts from public documentation (MIT-licensed lavandiI/lamzu-battery and the
-published hardware captures of a Maya on its cable); this is an independent implementation.
+published hardware captures of a Maya on its cable; protocol notes of HeyOkay/HaloBattery for the Scyrox
+V6); this is an independent implementation.
 """
 from __future__ import annotations
 
 import logging
 import threading
 import time
+from dataclasses import dataclass
 
 from .hid_win import path_hash
 from .models import Device
@@ -30,9 +34,20 @@ from .naming import sanitize_name
 log = logging.getLogger(__name__)
 
 COMPX_VID = 0x3554
-CABLE_PID = 0xF50F
-RECEIVER_PIDS = (0xF50D, 0xF510)
-PIDS = (CABLE_PID, *RECEIVER_PIDS)
+
+
+@dataclass(frozen=True)
+class Brand:
+    cable: int
+    receivers: tuple[int, ...]
+    name: str               # shown when the product string says nothing about the mouse
+
+
+BRANDS = (
+    Brand(0xF50F, (0xF50D, 0xF510), "LAMZU mouse"),
+    Brand(0xF5F6, (0xF5F7,), "SCYROX mouse"),
+)
+PIDS = tuple(pid for b in BRANDS for pid in (b.cable, *b.receivers))
 
 USAGE_PAGE, USAGE = 0xFF02, 0x0002
 REPORT_LEN = 17
@@ -118,23 +133,24 @@ def _collection_ok(i) -> bool:
             and i.in_len == REPORT_LEN and i.out_len == REPORT_LEN)
 
 
-def _name(info) -> str:
+def _name(info, default: str) -> str:
     name = sanitize_name(getattr(info, "product", "") or "")
-    return name if name and "receiver" not in name.lower() and "dongle" not in name.lower() else "LAMZU mouse"
+    return name if name and "receiver" not in name.lower() and "dongle" not in name.lower() else default
 
 
-def _device(info, res: tuple[int, bool]) -> Device:
-    return Device(id=f"lamzu:{info.pid:04x}", name=_name(info), kind="mouse", battery=res[0], charging=res[1],
-                  connected=True, link="usb" if info.pid == CABLE_PID else "2.4ghz", source="hid")
+def _device(info, res: tuple[int, bool], brand: Brand) -> Device:
+    return Device(id=f"lamzu:{info.pid:04x}", name=_name(info, brand.name), kind="mouse", battery=res[0],
+                  charging=res[1], connected=True, link="usb" if info.pid == brand.cable else "2.4ghz",
+                  source="hid")
 
 
 def read(infos, deadline: float, cancel: threading.Event | None = None,
          handle_factory=None) -> list[Device]:
-    """Read every supported LAMZU cable / receiver in `infos` (beta). Never raises.
+    """Read every supported cable / receiver in `infos` (beta). Never raises.
 
-    A cable and one receiver are taken as the same mouse when the receiver does not answer (its mouse is
-    on the cable) or answers a similar level: the receiver entry is kept (alias, icon and history), with
-    the level and the charging state read over the cable.
+    A cable and one receiver of the same brand are taken as the same mouse when the receiver does not
+    answer (its mouse is on the cable) or answers a similar level: the receiver entry is kept (alias, icon
+    and history), with the level and the charging state read over the cable.
     """
     global _absorbed_ids
     _absorbed_ids = frozenset()
@@ -145,26 +161,32 @@ def read(infos, deadline: float, cancel: threading.Event | None = None,
         first: dict[int, object] = {}           # one collection per id
         for i in sorted((x for x in infos or () if _collection_ok(x)), key=lambda x: x.path):
             first.setdefault(i.pid, i)
-        receivers = [first[p] for p in RECEIVER_PIDS if p in first]
-        read_: dict[int, tuple[int, bool]] = {}
-        for i in ([first[CABLE_PID]] if CABLE_PID in first else []) + receivers:
-            if _stopped(deadline, cancel):
-                break
-            try:
-                res = _query(i, min(deadline, time.monotonic() + DEVICE_BUDGET_S), cancel, handle_factory)
-            except Exception as e:
-                log.debug("lamzu read failed for %04x", i.pid, exc_info=True)
-                _log_failure(i, type(e).__name__)
-                continue
-            if res is not None:
-                read_[i.pid] = res
-        cable = read_.get(CABLE_PID)
-        if cable is not None and len(receivers) == 1:
-            other = read_.get(receivers[0].pid)
-            if other is None or abs(other[0] - cable[0]) <= SAME_MOUSE_TOLERANCE:
-                _absorbed_ids = frozenset({f"lamzu:{CABLE_PID:04x}"})
-                return [_device(receivers[0], cable)]
-        return [_device(first[pid], res) for pid, res in read_.items()]
+        out: list[Device] = []
+        absorbed: set[str] = set()
+        for brand in BRANDS:
+            receivers = [first[p] for p in brand.receivers if p in first]
+            read_: dict[int, tuple[int, bool]] = {}
+            for i in ([first[brand.cable]] if brand.cable in first else []) + receivers:
+                if _stopped(deadline, cancel):
+                    break
+                try:
+                    res = _query(i, min(deadline, time.monotonic() + DEVICE_BUDGET_S), cancel, handle_factory)
+                except Exception as e:
+                    log.debug("lamzu read failed for %04x", i.pid, exc_info=True)
+                    _log_failure(i, type(e).__name__)
+                    continue
+                if res is not None:
+                    read_[i.pid] = res
+            cable = read_.get(brand.cable)
+            if cable is not None and len(receivers) == 1:
+                other = read_.get(receivers[0].pid)
+                if other is None or abs(other[0] - cable[0]) <= SAME_MOUSE_TOLERANCE:
+                    absorbed.add(f"lamzu:{brand.cable:04x}")
+                    out.append(_device(receivers[0], cable, brand))
+                    continue
+            out += [_device(first[pid], res, brand) for pid, res in read_.items()]
+        _absorbed_ids = frozenset(absorbed)
+        return out
     except Exception:
         log.debug("lamzu scan failed", exc_info=True)
         return []

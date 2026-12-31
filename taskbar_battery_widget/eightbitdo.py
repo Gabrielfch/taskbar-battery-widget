@@ -15,12 +15,19 @@ Models & protocols (only modes that expose a live battery percentage are reporte
 
 Short legacy input reports padded with trailing zeros by Windows (``byte[14] == 0``) and firmware
 without enhanced mode (report ID 0x03) are rejected so a pad is never misreported at ``0 %``.
+
+- Beta: Ultimate 3C+ 2.4 GHz dongle (0x2069 on page 0xFFA0): vendor query ``81 85 C0`` -> ``02 04|05
+  .. C0`` with a CRC-16/MODBUS protected payload carrying ``1..100 %`` at byte 21; no charging state.
+  With the controller off the dongle enumerates as 0x207D, which is not handled. Not confirmed with this
+  app yet.
+
 Stock Ultimate 2C Wireless (0x310A / 0x301B / 0x301C) exposes no battery field over 2.4 GHz or USB
 and is not opened.
 
 Protocol facts come from public documentation (SDL's ``SDL_hidapi_8bitdo.c`` and
-``MiguelSanzBr/8bitdo-ultimate2-linux``); this is an independent implementation and no code was
-copied. Only whitelisted read/query commands can ever be built or sent.
+``MiguelSanzBr/8bitdo-ultimate2-linux``; protocol notes of HeyOkay/HaloBattery for the Ultimate 3C+);
+this is an independent implementation and no code was copied. Only whitelisted read/query commands can
+ever be built or sent.
 """
 from __future__ import annotations
 
@@ -41,6 +48,7 @@ VENDOR_IDS: tuple[int, ...] = (EIGHTBITDO_VID,)
 U2_DONGLE_PID = 0x6013
 U2_DINPUT_PID = 0x6012
 ULTIMATE3_PID = 0x202F
+U3CP_DONGLE_PID = 0x2069        # Ultimate 3C+ 2.4 GHz dongle
 
 DINPUT_FEATURE_PIDS = frozenset({
     0x6000, 0x6100,     # SF30 Pro
@@ -48,7 +56,7 @@ DINPUT_FEATURE_PIDS = frozenset({
     0x6003, 0x6006,     # Pro 2
     0x6009,             # Pro 3
 })
-BETA_PIDS = DINPUT_FEATURE_PIDS
+BETA_PIDS = DINPUT_FEATURE_PIDS | {U3CP_DONGLE_PID}
 DINPUT_PASSIVE_PIDS = frozenset({U2_DINPUT_PID, ULTIMATE3_PID})
 DINPUT_PIDS = DINPUT_FEATURE_PIDS | DINPUT_PASSIVE_PIDS
 
@@ -70,16 +78,26 @@ ALLOWED_FEATURE_IDS = frozenset({ENABLE_ENHANCED_FEATURE_ID})
 
 CMD_IDENTIFY = "identify"
 CMD_PAD_STATUS = "pad_status"
-ALLOWED_COMMANDS = frozenset({CMD_IDENTIFY, CMD_PAD_STATUS})
+CMD_U3CP_STATUS = "u3cp_status"
+ALLOWED_COMMANDS = frozenset({CMD_IDENTIFY, CMD_PAD_STATUS, CMD_U3CP_STATUS})
 
 _IDENTIFY_PREFIX = b"\x81\x05\x00\x21\x01"
 _IDENTIFY_REPLY = b"\x02\x22"
 _PAD_STATUS_PREFIX = b"\x81\x04\x21\x01\x00\x00\x06"
 _PAD_STATUS_REPLY = b"\x02\x04\x04\x00\x21\x01"
+_U3CP_STATUS_PREFIX = b"\x81\x85\xc0"
+_PREFIXES = {CMD_IDENTIFY: _IDENTIFY_PREFIX, CMD_PAD_STATUS: _PAD_STATUS_PREFIX,
+             CMD_U3CP_STATUS: _U3CP_STATUS_PREFIX}
+
+U3CP_PAYLOAD_IDX = 18
+U3CP_ATTEMPTS = 2                   # the request is repeated once when unanswered
+LOG_BYTES = 32
+LOG_MASK_FROM = 26                  # later reply bytes may identify the unit: never logged
 
 NAMES: dict[int, str] = {
     U2_DONGLE_PID: "8BitDo Ultimate 2 Wireless",
     U2_DINPUT_PID: "8BitDo Ultimate 2 Wireless",
+    U3CP_DONGLE_PID: "8BitDo Ultimate 3C+",
     ULTIMATE3_PID: "8BitDo Ultimate 3",
     0x6000: "8BitDo SF30 Pro",
     0x6100: "8BitDo SF30 Pro",
@@ -103,17 +121,19 @@ PASSIVE_S = 0.5
 READ_SLICE_MS = 200
 
 _triggered: set[str] = set()        # D-Input paths where feature 0x06 was already read
+_logged: set[str] = set()           # 3C+ interfaces whose first reply (or silence) was already logged
 
 
 def build_request(command: str) -> bytes:
     """Build a 64-byte whitelisted read-only vendor query; anything else raises ValueError."""
     if command not in ALLOWED_COMMANDS:
         raise ValueError(f"command {command!r} is not allowed")
-    raw = _IDENTIFY_PREFIX if command == CMD_IDENTIFY else _PAD_STATUS_PREFIX
-    return raw.ljust(VENDOR_LEN, b"\x00")
+    return _PREFIXES[command].ljust(VENDOR_LEN, b"\x00")
 
 
-_ALLOWED_PACKETS = frozenset({build_request(c) for c in ALLOWED_COMMANDS})
+# each dongle model only ever receives its own requests
+_ALLOWED_PACKETS = frozenset({build_request(c) for c in (CMD_IDENTIFY, CMD_PAD_STATUS)})
+_U3CP_PACKETS = frozenset({build_request(CMD_U3CP_STATUS)})
 
 
 def parse_identify(buf: bytes | None) -> int | None:
@@ -138,6 +158,29 @@ def parse_pad_status(buf: bytes | None) -> int | None:
     if pct == 0 or pct > 100 or fw == 0:
         return None
     return int(pct)
+
+
+def crc16_modbus(data: bytes) -> int:
+    """CRC-16/MODBUS: init 0xFFFF, reflected polynomial 0xA001."""
+    crc = 0xFFFF
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+    return crc
+
+
+def parse_u3cp_status(buf: bytes | None) -> int | None:
+    """Battery percentage (1..100) from an Ultimate 3C+ dongle status reply, else None."""
+    if not buf or len(buf) != VENDOR_LEN or buf[0] != 0x02 or buf[1] not in (0x04, 0x05) or buf[4] != 0xC0:
+        return None
+    length = buf[6]
+    if not 6 <= length <= VENDOR_LEN - U3CP_PAYLOAD_IDX:
+        return None
+    if crc16_modbus(buf[U3CP_PAYLOAD_IDX:U3CP_PAYLOAD_IDX + length]) != buf[8] | (buf[9] << 8):
+        return None
+    pct = buf[21]
+    return int(pct) if 1 <= pct <= 100 else None
 
 
 def parse_state_battery(buf: bytes | None, min_len: int = STATE_MIN_LEN) -> tuple[int, bool] | None:
@@ -171,8 +214,9 @@ def _clean_product(info, default: str) -> str:
 class _ReadOnly:
     """Whitelist wrapper: only whitelisted 64-byte queries and feature report 0x06 are permitted."""
 
-    def __init__(self, h):
+    def __init__(self, h, packets: frozenset[bytes] = _ALLOWED_PACKETS):
         self._h = h
+        self._packets = packets
 
     def drain(self) -> None:
         self._h.drain()
@@ -182,7 +226,7 @@ class _ReadOnly:
 
     def write(self, data: bytes, timeout_ms: int = 500) -> bool:
         raw = bytes(data)
-        if raw not in _ALLOWED_PACKETS:
+        if raw not in self._packets:
             raise ValueError("write is not allowed")
         return bool(self._h.write(raw, timeout_ms=timeout_ms))
 
@@ -240,6 +284,42 @@ def _read_u2_dongle(info, deadline: float, cancel: threading.Event | None, facto
     return _dev("eightbitdo:6013", name, None, False, False, "2.4ghz")
 
 
+def _log_first(info, raw: bytes | None) -> None:
+    key = f"{path_hash(info.path)}:{raw is not None}"      # a controller switched off must not hide its reply
+    if key not in _logged:
+        _logged.add(key)
+        text = "none"
+        if raw:
+            shown = raw[:LOG_BYTES]
+            text = " ".join([f"{b:02x}" for b in shown[:LOG_MASK_FROM]] + ["??"] * len(shown[LOG_MASK_FROM:]))
+        log.info("8bitdo: %04x first battery reply: %s", info.pid, text)
+
+
+def _read_u3cp_dongle(info, deadline: float, cancel: threading.Event | None, factory) -> Device | None:
+    name = _clean_product(info, NAMES[U3CP_DONGLE_PID])
+    seen: list[bytes] = []
+
+    def parse(report):
+        if len(report) > 4 and report[0] == 0x02 and report[4] == 0xC0:     # an answer to this query
+            seen.append(bytes(report))
+        return parse_u3cp_status(report)
+
+    pct = None
+    with factory(info.path, in_len=VENDOR_LEN) as raw:
+        h = _ReadOnly(raw, _U3CP_PACKETS)
+        for _ in range(U3CP_ATTEMPTS):
+            if _stop(cancel, deadline):
+                break
+            pct = _query_vendor(h, CMD_U3CP_STATUS, parse, deadline, cancel)
+            if pct is not None:
+                break
+    if seen or cancel is None or not cancel.is_set():
+        _log_first(info, seen[0] if seen else None)
+    if pct is None:
+        return None
+    return _dev("eightbitdo:2069", name, pct, True, False, "2.4ghz")
+
+
 def _read_dinput(info, deadline: float, cancel: threading.Event | None, factory) -> Device | None:
     min_len = U2_STATE_MIN_LEN if info.pid == U2_DINPUT_PID else STATE_MIN_LEN
     name = _clean_product(info, NAMES[info.pid])
@@ -270,6 +350,9 @@ def _select(info, beta: bool = False):
     if pid == U2_DONGLE_PID and up == VENDOR_DONGLE_PAGE and u == VENDOR_USAGE:
         if in_len == VENDOR_LEN and out_len == VENDOR_LEN:
             return _read_u2_dongle
+    if beta and pid == U3CP_DONGLE_PID and up == VENDOR_DONGLE_PAGE and u == VENDOR_USAGE:
+        if in_len == VENDOR_LEN and out_len == VENDOR_LEN:
+            return _read_u3cp_dongle
     allowed_dinput = DINPUT_PIDS if beta else DINPUT_PASSIVE_PIDS
     if pid in allowed_dinput and up == GAMEPAD_PAGE and u in GAMEPAD_USAGES:
         p = getattr(info, "path", "") or ""

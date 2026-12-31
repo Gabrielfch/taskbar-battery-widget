@@ -1,4 +1,4 @@
-"""Unit tests for the LAMZU Compx mouse reader (3554:F50F / F50D / F510, fake handles only)."""
+"""Unit tests for the LAMZU / Scyrox Compx mouse reader (fake handles only)."""
 import threading
 import time
 from types import SimpleNamespace
@@ -213,3 +213,40 @@ def test_a_merged_cable_entry_leaves_the_cache(rig, monkeypatch):  # noqa: F811
     monkeypatch.setattr(lamzu, "read", lambda *a, **k: [both])
     monkeypatch.setattr(lamzu, "take_absorbed_ids", lambda: frozenset({"lamzu:f50f"}))
     assert [d.id for d in real_scan()] == ["lamzu:f510"]
+
+
+# battery frame published for a real Scyrox V6: 90 %, discharging
+SCYROX_V6 = bytes.fromhex("080400000002" "5a000fec000000000000f2")
+
+
+def test_published_scyrox_frame():
+    assert lamzu.parse_reply(SCYROX_V6) == (90, False)
+
+
+def test_scyrox_ids_names_and_links():
+    (d,), f = run([info(0xF5F7, product="SCYROX 8K Dongle")], {0xF5F7: [SCYROX_V6]})
+    assert (d.id, d.name, d.battery, d.charging, d.link) == ("lamzu:f5f7", "SCYROX mouse", 90, False, "2.4ghz")
+    assert f.sent == [REQUEST]
+    (d,), _ = run([info(0xF5F6, product="")], {0xF5F6: [reply(40, 1)]})
+    assert (d.id, d.name, d.link, d.charging) == ("lamzu:f5f6", "SCYROX mouse", "usb", True)
+
+
+@pytest.mark.parametrize("cable,receiver", [(0xF50F, 0xF5F7), (0xF5F6, 0xF510)])
+def test_brands_are_never_merged(cable, receiver):
+    out, _ = run([info(cable), info(receiver)], {cable: [reply(50, 1)], receiver: [reply(50, 0)]})
+    assert {d.id for d in out} == {f"lamzu:{cable:04x}", f"lamzu:{receiver:04x}"}
+    assert not lamzu.take_absorbed_ids()
+
+
+def test_each_brand_merges_its_own_pair():
+    infos = [info(p) for p in (0xF50F, 0xF510, 0xF5F6, 0xF5F7)]
+    out, _ = run(infos, {0xF50F: [reply(70, 1)], 0xF510: [reply(70, 0)],
+                         0xF5F6: [reply(30, 1)], 0xF5F7: [reply(30, 0)]})
+    assert {d.id: d.battery for d in out} == {"lamzu:f510": 70, "lamzu:f5f7": 30}
+    assert lamzu.take_absorbed_ids() == {"lamzu:f50f", "lamzu:f5f6"}
+
+
+def test_the_other_brand_does_not_block_a_merge():
+    out, _ = run([info(0xF50F), info(0xF510), info(0xF5F7)], {p: [reply(60, 0)] for p in lamzu.PIDS})
+    assert {d.id for d in out} == {"lamzu:f510", "lamzu:f5f7"}
+    assert lamzu.take_absorbed_ids() == {"lamzu:f50f"}

@@ -191,3 +191,69 @@ def test_deadline_and_cancel_before_write():
     assert aula.read([f108_info()], time.monotonic() + 3, ev,
                      handle_factory=lambda path, in_len=33: raw) == []
     assert raw.sent == []
+
+
+# ------------------------------------------------------------------ MSI FORGE TKL W (beta)
+def msi_info(path=r"\\?\hid#vid_0db0&pid_0ca0&mi_03#7&1&0&0000", product="", **kw):
+    kw.setdefault("vid", 0x0DB0)
+    kw.setdefault("pid", 0x0CA0)
+    return f108_info(path=path, product=product, **kw)
+
+
+def read_msi(infos, script, msi=True):
+    handle, opened = FakeAulaHandle(script), []
+
+    def factory(path, in_len=33):
+        opened.append(path)
+        return handle
+    return aula.read(infos, time.monotonic() + 3, None, handle_factory=factory, msi=msi), handle, opened
+
+
+def test_msi_reading_and_names():
+    (d,), h, _ = read_msi([msi_info()], [LIVE_82])
+    assert (d.id, d.name, d.kind, d.battery, d.charging, d.link) == (
+        "msi:0ca0", "MSI FORGE TKL W", "keyboard", 82, False, "2.4ghz")
+    assert [p.hex() for p in h.sent] == [REQ_HEX]
+    (d,), _, _ = read_msi([msi_info(product="FORGE <TKL>")], [LIVE_82])
+    assert d.name == "FORGE TKL"
+    assert wireless.dongle_key(d.id) == wireless.dongle_key("msi:0ca0:a1b2c3") == "0db0:0ca0"
+
+
+@pytest.mark.parametrize("kw", [dict(pid=0x0CA1), dict(vid=0x05AC), dict(page=0xFF59), dict(usage=0x0062),
+                                dict(in_len=65), dict(out_len=0), dict(path="bt#bth&vid_0db0&pid_0ca0")])
+def test_msi_collection_must_be_exact(kw):
+    out, _, opened = read_msi([msi_info(**kw)], [LIVE_82])
+    assert out == [] and opened == []
+
+
+def test_the_aula_and_msi_readers_never_open_each_other():
+    out, _, opened = read_msi([msi_info(product="F108Pro Dongle")], [LIVE_82], msi=False)
+    assert out == [] and opened == []
+    out, _, opened = read_msi([f108_info()], [LIVE_82])
+    assert out == [] and opened == []
+
+
+@pytest.mark.parametrize("script", [[LIVE_82], [None, None, None]])
+def test_msi_first_reply_is_logged_once(monkeypatch, caplog, script):
+    monkeypatch.setattr(aula, "_logged", set())
+    caplog.set_level("INFO", logger=aula.__name__)
+    for _ in range(2):
+        read_msi([msi_info()], script)
+    [line] = [r.getMessage() for r in caplog.records]
+    assert line == "msi: 0ca0 first battery reply: " + (LIVE_82[:32].hex(" ") if script[0] else "none")
+
+
+def test_msi_enumeration_prefilter_is_one_pid():
+    from taskbar_battery_widget import hid_win
+    assert hid_win._path_matches_vendor(r"\\?\hid#vid_0db0&pid_0ca0&mi_03#x", (0x0DB0,))
+    assert not hid_win._path_matches_vendor(r"\\?\hid#vid_0db0&pid_1234&mi_03#x", (0x0DB0,))
+
+
+def test_msi_log_skips_replies_to_other_programs(monkeypatch, caplog):
+    """The channel is shared with keyboard configurators, whose replies may hold stored text (macros)."""
+    monkeypatch.setattr(aula, "_logged", set())
+    caplog.set_level("INFO", logger=aula.__name__)
+    foreign = b"\x00\x0e" + b"secret-macro-text".ljust(31, b"\0")
+    (d,), _, _ = read_msi([msi_info()], [[foreign, LIVE_82]])
+    assert d.battery == 82
+    assert [r.getMessage() for r in caplog.records] == ["msi: 0ca0 first battery reply: " + LIVE_82[:32].hex(" ")]
