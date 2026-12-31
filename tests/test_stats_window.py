@@ -226,3 +226,22 @@ def test_charge_bars_use_the_singular_unit_for_one(qapp):
     chart.set_data([(dt.date(2026, 1, 1), 1), (dt.date(2026, 1, 2), 2)])
     chart.grab()
     assert [text.split(": ")[1] for _, text in chart._hits] == ["1 charge", "2 charges"]
+
+
+def test_a_device_name_is_never_markup(qapp, tmp_path):
+    """The device chooses its Bluetooth name: `<img src=...>` must not make the window read a file."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QLabel
+    from taskbar_battery_widget.custom_icons_dialog import CustomIconsDialog
+    csv = tmp_path / "a.csv"
+    make_csv(csv)
+    evil = '<img src="C:/x.png">'
+    win = StatsWindow(evil, csv)
+    assert win.name_label.textFormat() == Qt.TextFormat.PlainText and win.name_label.text() == evil
+    win.set_device(evil + "2", csv)
+    assert win.name_label.textFormat() == Qt.TextFormat.PlainText
+    win.close()
+    dlg = CustomIconsDialog({}, {}, [("k", evil, "headset")], tr=lambda k, **kw: k)
+    labels = [w for w in dlg.findChildren(QLabel) if w.text() == evil]
+    assert labels and all(w.textFormat() == Qt.TextFormat.PlainText for w in labels)
+    dlg.close()

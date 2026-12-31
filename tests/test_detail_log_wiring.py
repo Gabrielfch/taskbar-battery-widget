@@ -1,4 +1,5 @@
 """Detail log wiring (minute timer, record toggle, open log), +N pill and settings entries."""
+import pytest
 from PySide6.QtCore import QRect
 
 from taskbar_battery_widget import app as app_mod
@@ -175,7 +176,7 @@ def test_tray_opens_csv_in_notepad_without_association(qapp, tmp_path, monkeypat
     t = tray_mod.TrayController.__new__(tray_mod.TrayController)
     f = tmp_path / "x.csv"
     tray_mod.TrayController.open_text_file(t, f)
-    assert calls == [["notepad.exe", str(f)]]
+    assert calls == [[tray_mod._windows_exe("notepad.exe"), str(f)]]
 
 
 def test_tray_opens_csv_with_associated_program(qapp, tmp_path, monkeypatch):
@@ -206,4 +207,15 @@ def test_open_path_uses_explorer_for_folders(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(tray_mod.subprocess, "Popen", lambda args, **kw: calls.append(args))
     t = tray_mod.TrayController.__new__(tray_mod.TrayController)
     tray_mod.TrayController.open_path(t, tmp_path)
-    assert calls == [["explorer.exe", str(tmp_path)]]
+    assert calls == [[tray_mod._windows_exe("explorer.exe"), str(tmp_path)]]
+
+
+@pytest.mark.parametrize("name,rel", [("explorer.exe", "explorer.exe"), ("notepad.exe", "System32/notepad.exe")])
+def test_windows_programs_are_started_by_full_path(monkeypatch, name, rel):
+    """By bare name, a file planted next to the portable app would run instead."""
+    from taskbar_battery_widget import tray as tray_mod
+    monkeypatch.setenv("SystemRoot", "D:\\Win")
+    assert tray_mod._windows_exe(name).replace("\\", "/") == "D:/Win/" + rel
+    monkeypatch.delenv("SystemRoot")
+    monkeypatch.delenv("WINDIR", raising=False)
+    assert tray_mod._windows_exe(name).replace("\\", "/") == "C:/Windows/" + rel

@@ -2,8 +2,9 @@
 
 * ``strip_images`` / ``summary`` / ``make_notes_browser``: safe display of a Markdown body (the notes of a
   release fetched from GitHub or the local ``docs/release-notes/v<version>.md`` shipped with the app).
-  Images are removed from the text first: QTextBrowser only loads local resources, never http(s) ones,
-  and a markdown image must not make it read a local file either.
+  Nothing is ever loaded for them: ``_NotesBrowser`` / ``_NotesDocument`` answer every resource request with a
+  blank, because Qt would otherwise read local and network-share files, and the images that are left after
+  ``strip_images`` (it only tidies the text: Markdown has too many spellings) are deleted from the document.
 * ``plan_startup``: decides at start-up which of the two guides to show (tutorial / what's new) and
   records ``last_seen_version`` / ``tutorial_seen`` so each one appears only once.
 * ``local_notes``: the notes of an installed version, read without network.
@@ -17,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QPalette, QTextDocument
+from PySide6.QtGui import QColor, QDesktopServices, QImage, QPalette, QTextCursor, QTextDocument
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QTextBrowser, QVBoxLayout, QWidget
 
 from . import __version__, updater
@@ -47,10 +48,55 @@ def strip_images(markdown: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+def _blank_resource(kind: int):
+    """Stand-in for any resource. Never null: for a null one Qt goes on and reads the file itself."""
+    if int(kind) == QTextDocument.ResourceType.ImageResource.value:
+        img = QImage(1, 1, QImage.Format.Format_ARGB32)
+        img.fill(0)
+        return img
+    return " "
+
+
+def _drop_images(doc: QTextDocument) -> None:
+    """Delete every image of a parsed document."""
+    spans = []
+    block = doc.begin()
+    while block.isValid():
+        it = block.begin()
+        while not it.atEnd():
+            frag = it.fragment()
+            if frag.isValid() and frag.charFormat().isImageFormat():
+                spans.append((frag.position(), frag.length()))
+            it += 1
+        block = block.next()
+    cur = QTextCursor(doc)
+    for pos, length in reversed(spans):
+        cur.setPosition(pos)
+        cur.setPosition(pos + length, QTextCursor.MoveMode.KeepAnchor)
+        cur.removeSelectedText()
+
+
+class _NotesDocument(QTextDocument):
+    def loadResource(self, kind, url):              # noqa: N802 (Qt name)
+        return _blank_resource(kind)
+
+
+class _NotesBrowser(QTextBrowser):
+    """QTextBrowser that never reads a file, a share or a URL for its content."""
+
+    def loadResource(self, kind, url):              # noqa: N802 (Qt name)
+        return _blank_resource(kind)
+
+    def setMarkdown(self, markdown: str) -> None:   # noqa: N802 (Qt name)
+        super().setMarkdown(strip_images(markdown))
+        _drop_images(self.document())
+
+
 def summary(markdown: str, limit: int = SUMMARY_CHARS) -> str:
     """Plain-text start of the notes (no images, no markup), at most ``limit`` characters."""
-    doc = QTextDocument()
+    doc = _NotesDocument()
     doc.setMarkdown(strip_images(markdown))
+    _drop_images(doc)
     lines = [ln.strip() for ln in doc.toPlainText().splitlines()]
     text = "\n".join(ln for ln in lines if ln)
     if len(text) > limit:
@@ -66,11 +112,11 @@ def open_safe_link(url: QUrl) -> None:
 
 def make_notes_browser(markdown: str, parent: QWidget | None = None) -> QTextBrowser:
     """Read-only QTextBrowser with the notes; links open in the system browser (https only)."""
-    view = QTextBrowser(parent)
+    view = _NotesBrowser(parent)
     view.setReadOnly(True)
     view.setOpenLinks(False)                     # anchorClicked decides: https only
     view.anchorClicked.connect(open_safe_link)
-    view.setMarkdown(strip_images(markdown))
+    view.setMarkdown(markdown)
     pal = view.palette()
     if pal.color(QPalette.ColorRole.Base).lightness() < 128:
         for role in (QPalette.ColorRole.Link, QPalette.ColorRole.LinkVisited):

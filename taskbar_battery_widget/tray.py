@@ -33,6 +33,16 @@ log = logging.getLogger(__name__)
 PANEL_REOPEN_GRACE_S = 0.3
 
 
+def _windows_exe(name: str) -> str:
+    """Full path of a program that comes with Windows.
+
+    By its bare name Windows would first look in the app's own folder, which for the portable version may be
+    Downloads: a file with that name there would run instead.
+    """
+    root = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or "C:\\Windows"
+    return os.path.join(root, name) if name == "explorer.exe" else os.path.join(root, "System32", name)
+
+
 def has_file_association(ext: str) -> bool:
     """True if Windows has a program to open files with extension `ext` (e.g. ".csv")."""
     if not ext or os.name != "nt":
@@ -221,7 +231,7 @@ class TrayController(QObject):
         log.info("opening %s", getattr(path, "name", "path"))
         try:
             if os.path.isdir(str(path)):
-                subprocess.Popen(["explorer.exe", str(path)], close_fds=True)
+                subprocess.Popen([_windows_exe("explorer.exe"), str(path)], close_fds=True)
             else:
                 os.startfile(str(path))
         except (OSError, AttributeError):
@@ -235,7 +245,7 @@ class TrayController(QObject):
             self.open_path(path)
             return
         try:
-            subprocess.Popen(["notepad.exe", str(path)], close_fds=True)
+            subprocess.Popen([_windows_exe("notepad.exe"), str(path)], close_fds=True)
         except OSError:
             log.exception("could not open %s in Notepad", getattr(path, "name", "file"))
             self.open_path(path.parent)

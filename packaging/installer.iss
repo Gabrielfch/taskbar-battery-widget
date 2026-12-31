@@ -73,7 +73,10 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#AppExe}"; Flags: runhidden
 
 [UninstallDelete]
 ; User config in %APPDATA%\TaskbarBatteryWidget is intentionally left untouched.
-Type: filesandordirs; Name: "{app}"
+; Only the app's own subfolder is emptied: {app} may be a folder the user chose and keeps other files in. The
+; installed files next to it are removed by the uninstaller itself, and {app} only goes when it ends up empty.
+Type: filesandordirs; Name: "{app}\_internal"
+Type: dirifempty; Name: "{app}"
 
 [Code]
 const

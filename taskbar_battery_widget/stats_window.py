@@ -472,7 +472,9 @@ class StatsWindow(QWidget):
     # ------------------------------------------------------------ layout
     def _build(self) -> None:
         root = QVBoxLayout(self)
-        self.name_label = QLabel(self.device_name)
+        self.name_label = QLabel()
+        self.name_label.setTextFormat(Qt.TextFormat.PlainText)     # the device chooses its name: never markup
+        self.name_label.setText(self.device_name)
         self.name_label.setFont(_scaled(self.name_label.font(), 1.5, bold=True))
         self.header_label = QLabel(tr("stats_loading"))
         root.addWidget(self.name_label)

@@ -1,7 +1,7 @@
 """Release notes: sanitising, safe display, the About area, the confirmation and the start-up decision."""
 import pytest
 from PySide6.QtCore import QUrl
-from PySide6.QtGui import QTextDocument
+from PySide6.QtGui import QImage, QTextDocument
 from PySide6.QtWidgets import QMessageBox
 
 from taskbar_battery_widget import __version__, about, app, updater, whats_new
@@ -67,9 +67,40 @@ def test_browser_has_no_image_and_does_not_load_remote_resources(qapp):
     view = whats_new.make_notes_browser(BODY)
     assert view.isReadOnly() and not view.openLinks()
     assert "shot" not in view.toPlainText() and "example.com" not in view.toMarkdown()
-    # QTextBrowser only reads local resources: an http(s) image is never fetched
     got = view.loadResource(QTextDocument.ResourceType.ImageResource.value, QUrl("https://example.com/a.png"))
-    assert not got
+    assert (got.width(), got.height()) == (1, 1)          # a blank, never the image
+
+
+def _tricky(img) -> list[str]:
+    """Images that the text filter does not recognise (or did not): Qt's Markdown parser does."""
+    return [f"hello ![a](<{img}>) end", f"hello ![a]({img} 'title') end", f"hello ![a]\n\n> [a]: {img}\n\nend",
+            f"hello ![a[b]c]({img}) end", f'hello <img\nsrc="{img}"> end', f"hello ![a]({img}) end"]
+
+
+@pytest.mark.parametrize("n", range(6))
+def test_no_spelling_of_an_image_loads_a_file(qapp, tmp_path, n):
+    """A null resource is not enough: Qt would then open the path itself, also one on a network share."""
+    img = tmp_path / "big.png"
+    pic = QImage(300, 210, QImage.Format.Format_RGB32)
+    pic.fill(255)
+    assert pic.save(str(img))
+    md = _tricky(img.as_posix())[n]
+    view = whats_new.make_notes_browser(md)
+    view.document().setTextWidth(480)
+    assert view.document().size().height() < 200
+    assert "\ufffc" not in view.toPlainText() and "hello" in view.toPlainText()
+    view.setMarkdown(md)                                  # the About dialog fills an existing browser
+    assert "\ufffc" not in view.toPlainText() and view.document().size().height() < 200
+    assert "hello" in whats_new.summary(md) and "\ufffc" not in whats_new.summary(md)
+
+
+def test_the_browser_answers_every_resource_itself(qapp, tmp_path):
+    css = tmp_path / "a.css"
+    css.write_text("body { color: red }")
+    view = whats_new.make_notes_browser("x")
+    for kind in QTextDocument.ResourceType:
+        got = view.loadResource(kind.value, QUrl.fromLocalFile(str(css)))
+        assert got is not None and "color" not in str(got)
 
 
 def test_only_https_links_are_opened(qapp, monkeypatch):

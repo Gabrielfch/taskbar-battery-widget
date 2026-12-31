@@ -1,7 +1,7 @@
 """Dialog to pick custom icon images per device kind or per device."""
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, QSize
+from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QMessageBox,
                                QPushButton, QScrollArea, QTabWidget, QVBoxLayout, QWidget)
@@ -68,7 +68,9 @@ class CustomIconsDialog(QDialog):
             default = _Preview(kind)
             default.setAccessibleName(f"{label} - default")
             row.addWidget(default)
-            name = QLabel(label)
+            name = QLabel()
+            name.setTextFormat(Qt.TextFormat.PlainText)      # may be a name chosen by the device: never markup
+            name.setText(label)
             name.setMinimumWidth(120)
             row.addWidget(name, 1)
             custom = _Preview(kind)
