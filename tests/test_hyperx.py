@@ -222,6 +222,28 @@ def test_cloud2_hp_charging_and_second_pid():
     assert out[0].id == "hyperx:018b" and out[0].charging and out[0].battery == 40
 
 
+@pytest.mark.parametrize("pid", [0x018B, 0x0696])
+def test_cloud2_hp_with_20_byte_output_reports(pid):
+    """Issue #29: this revision has 20-byte output reports, and exactly that much must be written."""
+    live = {2: bytes.fromhex("06ffbb02000edb3f") + bytes(12),       # published answers of a real 018B: 63 %
+            3: bytes.fromhex("06ffbb0300000000") + bytes(12)}
+    out, h = mrun(lambda r: live[r[3]], [minfo(0x03F0, pid, 0xFF90, 0x0303, 20, 20)])
+    assert h.sent == [pad([6, 0xFF, 0xBB, 2], 20), pad([6, 0xFF, 0xBB, 3], 20)]
+    assert [(d.id, d.battery, d.charging, d.connected) for d in out] == [(f"hyperx:{pid:04x}", 63, False, True)]
+
+
+def test_cloud2_hp_all_zero_answer_is_not_a_level():
+    out, _ = mrun(lambda r: bytes(r[:4]) + bytes(16), [minfo(0x03F0, 0x018B, 0xFF90, 0x0303, 20, 20)])
+    assert out == []
+
+
+def test_a_request_is_never_cut_into():
+    h = ScriptHandle(cloud2_reply)
+    with pytest.raises(ValueError):
+        hx._send_model(h, hx.build_model_request("cloud2", 2), 3, 100)
+    assert h.sent == []
+
+
 def test_cloud2_hp_bad_replies():
     out, _ = mrun(lambda r: bytes([6, 0xFF, 0xBB, 2]), [HP2], budget=0.4)       # too short
     assert out == []                                                            # silence is not "off"

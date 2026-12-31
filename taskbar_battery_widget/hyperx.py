@@ -134,11 +134,12 @@ class Model:
     in_len: int
     out_len: int
     beta: bool = False        # least certain protocol: read only with beta readers on
+    alt_out_len: int = 0      # second known output length: the firmware revisions differ
 
 
 MODELS: tuple[Model, ...] = (
     Model("cloud2", "HyperX Cloud II Wireless", HP_VID, frozenset({0x0696, 0x018B}),
-          0xFF90, 0x0303, 20, 52),
+          0xFF90, 0x0303, 20, 52, alt_out_len=20),
     Model("cloud2k", "HyperX Cloud II Wireless", HYPERX_VID, frozenset({0x1718}),
           0xFF00, 0x0001, 64, 62, beta=True),
     Model("alpha", "HyperX Cloud Alpha Wireless", HP_VID, frozenset({0x098D}),
@@ -189,7 +190,10 @@ def build_model_request(key: str, cmd) -> bytes:
 def _send_model(h, req: bytes, out_len: int, timeout_ms: int) -> bool:
     if req not in ALLOWED_MODEL_REQUESTS:
         raise ValueError("request is not allowed")
-    return h.write(req.ljust(max(out_len, len(req)), b"\0"), timeout_ms=timeout_ms)
+    # exactly the collection's report length: only padding zeros are ever added or dropped
+    if any(req[out_len:]):
+        raise ValueError("request does not fit the output report")
+    return h.write(req[:out_len].ljust(out_len, b"\0"), timeout_ms=timeout_ms)
 
 
 def match_reply(key: str, buf: bytes | None, cmd) -> bytes | None:
@@ -248,7 +252,8 @@ def _read_model(m: Model, info, deadline: float, cancel, handle_factory,
                 return None                           # silent: unknown, not "off"
             chg = _ask(h, m.key, _CMD_CHARGE, n, deadline, cancel)
             charging = chg is not None and chg[4] == 1
-            if lvl[7] > 100:
+            # Cloud II (HP): bytes 5-6 are the cell voltage, so an all-zero answer is not a 0 % reading
+            if lvl[7] > 100 or m.key == "cloud2" and not any(lvl[4:8]):
                 return None
             return _dev(pid, name, int(lvl[7]), True, charging)
         if m.key == "alpha":
@@ -288,7 +293,7 @@ def _model_for(info) -> Model | None:
 def _collection_ok(m: Model, i) -> bool:
     if i.usage_page != m.usage_page or i.usage != m.usage:
         return False
-    return i.in_len == m.in_len and i.out_len == m.out_len
+    return i.in_len == m.in_len and i.out_len in (m.out_len, m.alt_out_len or m.out_len)
 
 
 def _flight_ok(i) -> bool:
