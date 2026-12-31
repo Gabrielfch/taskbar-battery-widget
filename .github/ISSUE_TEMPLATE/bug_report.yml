@@ -6,7 +6,7 @@ body:
     id: version
     attributes:
       label: App version
-      placeholder: "1.22.1"
+      placeholder: "1.23.0"
     validations:
       required: true
   - type: input
