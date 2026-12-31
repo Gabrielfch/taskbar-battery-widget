@@ -30,6 +30,10 @@ RestartApplications=no
 ; Never restore the tasks ticked in a previous run: the startup task default is derived from the
 ; real current state in InitializeWizard (below), so updating cannot silently re-enable a disabled entry.
 UsePreviousTasks=no
+; The default (append) keeps the uninstall rules of every version installed before: up to 1.22.1 one of them deleted
+; the whole {app}, other people's files included. Overwriting drops it. What only an old log knew about is covered in
+; [UninstallDelete] (desktop icon) and CurUninstallStepChanged (startup values).
+UninstallLogMode=overwrite
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
@@ -77,6 +81,8 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#AppExe}"; Flags: runhidden
 ; installed files next to it are removed by the uninstaller itself, and {app} only goes when it ends up empty.
 Type: filesandordirs; Name: "{app}\_internal"
 Type: dirifempty; Name: "{app}"
+; The check runs while installing: an icon that is already there was created by a previous version.
+Type: files; Name: "{autodesktop}\{#AppName}.lnk"; Check: DesktopIconExists
 
 [Code]
 const
@@ -106,6 +112,11 @@ begin
   Result := ExpandConstant('{param:LAUNCHAPP|0}') = '1';
 end;
 
+function DesktopIconExists: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{autodesktop}\{#AppName}.lnk'));
+end;
+
 procedure InitializeWizard;
 begin
   { tick "Start with Windows" only if it is genuinely on right now (update keeps it; a disabled one stays off) }
@@ -119,7 +130,10 @@ var
 begin
   if CurUninstallStep = usPostUninstall then
     { only remove the Run value if it points at this installation }
-    if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'TaskbarBatteryWidget', V) then
+    if RegQueryStringValue(HKEY_CURRENT_USER, RunKey, 'TaskbarBatteryWidget', V) then
       if Pos(Lowercase(ExpandConstant('{app}')), Lowercase(V)) > 0 then
-        RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'TaskbarBatteryWidget');
+      begin
+        RegDeleteValue(HKEY_CURRENT_USER, RunKey, 'TaskbarBatteryWidget');
+        RegDeleteValue(HKEY_CURRENT_USER, ApprovedKey, 'TaskbarBatteryWidget');
+      end;
 end;

@@ -45,6 +45,16 @@ def test_installer_iss_app_id_matches_product_code():
     assert "AppId={{7B1E4C52-3A9D-4F68-9C0E-5D2A8F6B13E7}" in iss and "PrivilegesRequired=lowest" in iss
 
 
+def test_uninstaller_never_deletes_the_whole_folder():
+    """Updating must also drop the rule of older versions: appending to their log would keep it active."""
+    iss = (Path(__file__).resolve().parents[1] / "packaging" / "installer.iss").read_text(encoding="utf-8")
+    lines = [ln.strip() for ln in iss.splitlines()]
+    assert "UninstallLogMode=overwrite" in lines
+    rules = [ln for ln in lines[lines.index("[UninstallDelete]"):lines.index("[Code]")] if ln.startswith("Type:")]
+    assert rules == [r'Type: filesandordirs; Name: "{app}\_internal"', 'Type: dirifempty; Name: "{app}"',
+                     r'Type: files; Name: "{autodesktop}\{#AppName}.lnk"; Check: DesktopIconExists']
+
+
 @pytest.mark.parametrize("v", ["1.2", "v1.2.3", "1.2.3-beta", "", "1.20.0\n", "\u0661.\u0662.\u0663"])
 def test_rejects_bad_versions(tmp_path, v):
     with pytest.raises(ValueError):
