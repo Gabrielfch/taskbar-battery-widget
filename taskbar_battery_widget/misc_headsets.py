@@ -54,11 +54,19 @@ def parse_lenovo_status(buf: bytes | None) -> tuple[str, int | None] | None:
 
 
 # ---------------------------------------------------------------- MCHOSE (X9, V9 Pro)
+# Request 55 65 01, reply 55 65 <level> <state>. States published for the V9 Pro; the X9 is assumed to use the same ones.
+# Others measured the level M HUB shows in that byte, but issue #30 reports 60 here and 40 in M HUB (cause unknown).
 MCHOSE_LEN = 64
 MCHOSE_REPORT_ID = 0x55
 MCHOSE_MSG_VALUE = 0x65
 MCHOSE_QUERY_BATTERY = 0x01
-MCHOSE_FIELD_BATTERY = 0x02
+MCHOSE_STATE_UNKNOWN = 0x00             # some firmwares; seen both on battery and on the cable: level only
+MCHOSE_STATE_DISCHARGING = 0x02
+MCHOSE_STATE_CHARGING = 0x03
+MCHOSE_STATE_FULL = 0x04
+MCHOSE_STATE_OFF = 0x1A                 # headset off or asleep; the level is not valid
+MCHOSE_LEVEL_STATES = frozenset({MCHOSE_STATE_UNKNOWN, MCHOSE_STATE_DISCHARGING, MCHOSE_STATE_CHARGING,
+                                 MCHOSE_STATE_FULL})
 MCHOSE_ALLOWED_QUERIES = frozenset({MCHOSE_QUERY_BATTERY})
 
 
@@ -70,11 +78,18 @@ def build_mchose_request(query: int) -> bytes:
     return bytes(b)
 
 
-def parse_mchose_battery(buf: bytes | None) -> int | None:
-    if (not buf or len(buf) < 4 or buf[0] != MCHOSE_REPORT_ID or buf[1] != MCHOSE_MSG_VALUE
-            or buf[3] != MCHOSE_FIELD_BATTERY or buf[2] > 100):
+def parse_mchose_battery(buf: bytes | None) -> tuple[int | None, bool, bool] | None:
+    """(level, charging, connected) of a battery reply | None if unrelated or without a usable level."""
+    if not buf or len(buf) < 4 or buf[0] != MCHOSE_REPORT_ID or buf[1] != MCHOSE_MSG_VALUE:
         return None
-    return int(buf[2])
+    level, state = buf[2], buf[3]
+    if state == MCHOSE_STATE_OFF:
+        return None, False, False
+    if state not in MCHOSE_LEVEL_STATES or not 1 <= level <= 100:       # 0 is sent while the headset sleeps
+        return None
+    if level == MCHOSE_QUERY_BATTERY and state == MCHOSE_STATE_UNKNOWN:  # our own request read back
+        return None
+    return int(level), state == MCHOSE_STATE_CHARGING, True
 
 
 # ---------------------------------------------------------------- shared plumbing
@@ -129,10 +144,7 @@ def _read_mchose(h, deadline, cancel):
     h.drain()
     if not _send(h, build_mchose_request(MCHOSE_QUERY_BATTERY), _MCHOSE_ALLOWED, deadline, cancel):
         return None
-    pct = _await(h, deadline, cancel, parse_mchose_battery)
-    if pct is None:
-        return None
-    return (pct, False, True)                        # charging is not reported by the dongle
+    return _await(h, deadline, cancel, parse_mchose_battery)
 
 
 @dataclass(frozen=True)

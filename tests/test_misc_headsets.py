@@ -138,8 +138,8 @@ X9 = (0x3837, 0x6045, 0xFF90, 0x01, 64)
 V9 = (0x291D, 0x385D, 0xFF90, 0x01, 64)
 
 
-def mc_reply(pct=50, field=2, rid=0x55, typ=0x65):
-    return bytes([rid, typ, pct, field]) + bytes(60)
+def mc_reply(pct=50, state=2, rid=0x55, typ=0x65):
+    return bytes([rid, typ, pct, state]) + bytes(60)
 
 
 def test_mchose_request_bytes():
@@ -153,10 +153,24 @@ def test_mchose_whitelist(q):
         mh.build_mchose_request(q)
 
 
-@pytest.mark.parametrize("buf", [None, b"", b"\x55\x65\x32", mc_reply(field=3), mc_reply(rid=0x56),
-                                 mc_reply(typ=0x66), mc_reply(pct=101)])
+@pytest.mark.parametrize("buf", [None, b"", b"\x55\x65\x32", mc_reply(state=1), mc_reply(state=7),
+                                 mc_reply(rid=0x56), mc_reply(typ=0x66), mc_reply(pct=101), mc_reply(pct=0),
+                                 mh.build_mchose_request(1)])
 def test_mchose_parse_ignores(buf):
     assert mh.parse_mchose_battery(buf) is None
+
+
+@pytest.mark.parametrize("pct,state,want", [
+    (60, 0x02, (60, False, True)),          # issue 30, captured from the dongle: 55 65 3c 02
+    (40, 0x00, (40, False, True)),          # firmwares that send no charge state
+    (50, 0x03, (50, True, True)),
+    (100, 0x04, (100, False, True)),
+    (0, 0x1A, (None, False, False)),        # headset off: never 0 %
+    (30, 0x1A, (None, False, False)),
+    (1, 0x02, (1, False, True)),
+])
+def test_mchose_parse_states(pct, state, want):
+    assert mh.parse_mchose_battery(mc_reply(pct, state)) == want
 
 
 @pytest.mark.parametrize("model,dev_id,name", [
@@ -164,12 +178,19 @@ def test_mchose_parse_ignores(buf):
     (V9, "mchose:385d", "MCHOSE V9 Pro Wireless"),
 ])
 def test_mchose_read(model, dev_id, name):
-    h = FakeHandle(lambda p: [mc_reply(field=7, pct=1), mc_reply(pct=50)])
+    h = FakeHandle(lambda p: [mc_reply(state=7, pct=1), mc_reply(pct=50)])
     out = run(h, [info(*model)])
     assert h.sent == [mh.build_mchose_request(1)]
     d = out[0]
     assert (d.id, d.name, d.battery, d.connected, d.charging, d.link) == (
         dev_id, name, 50, True, False, "2.4ghz")
+
+
+@pytest.mark.parametrize("reply,battery,charging,connected", [
+    (mc_reply(40, 0), 40, False, True), (mc_reply(70, 3), 70, True, True), (mc_reply(0, 0x1A), None, False, False)])
+def test_mchose_read_reports_state(reply, battery, charging, connected):
+    d, = run(FakeHandle(lambda p: [p, reply]), [info(*V9)])        # our request read back first
+    assert (d.battery, d.charging, d.connected) == (battery, charging, connected)
 
 
 def test_mchose_silent_yields_nothing():
