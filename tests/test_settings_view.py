@@ -13,7 +13,8 @@ from taskbar_battery_widget.settings_model import SettingsCallbacks, build_setti
 
 class Cfg:
     def __init__(self):
-        self.d = {"wireless_enabled": True, "bluetooth_enabled": True, "notifications_enabled": True,
+        self.d = {"wireless_enabled": True, "bluetooth_enabled": True, "dualsense_bt_extended": True,
+                  "notifications_enabled": True,
                   "full_charge_alert": True, "detail_log_enabled": False, "start_with_windows": False,
                   "show_in_fullscreen": False, "low_threshold": 20, "color_palette": "classic",
                   "color_mode": "levels", "icon_style": "outline", "placement_mode": "taskbar",
@@ -121,7 +122,8 @@ def test_enter_page_and_back_with_arrow(panel):
     v = open_settings(panel)
     click(v.row("sources"))
     assert v.path_ids == ["root", "sources"] and v.title_text() == "Sources"
-    assert list(v.rows()) == ["wireless_enabled", "bluetooth_enabled", "razer_dongle_wake", "beta_readers"]
+    assert list(v.rows()) == ["wireless_enabled", "bluetooth_enabled", "dualsense_bt_extended", "razer_dongle_wake",
+                              "beta_readers"]
     v.back_button().click()
     assert v.path_ids == ["root"] and panel.in_settings
     v.back_button().click()                              # from the root: the device list

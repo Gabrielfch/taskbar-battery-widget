@@ -7,7 +7,9 @@ controller sends the simple report 0x01 (no battery) until feature report 0x05 i
 streams report 0x31 (78 bytes) with the status at index 54.
 
 Everything is passive except one read-only request: HidD_GetFeature(0x05), at most once per
-device connection. Nothing is ever written to the controller.
+device connection. Nothing is ever written to the controller, but that read switches it to extended
+reports until it is restarted, which can break DirectInput in games that do not use SDL. The setting
+`dualsense_bt_extended` (Settings > Sources, on by default) turns the read off.
 """
 from __future__ import annotations
 

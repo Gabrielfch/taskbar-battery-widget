@@ -38,7 +38,7 @@ DEFAULTS = {
     "show_when_empty": False,
     "start_with_windows": False,
     "wireless_enabled": True,
-    "dualsense_bt_extended": True,  # allow the one-off feature read that enables DualSense BT battery
+    "dualsense_bt_extended": True,  # one-off feature read for DualSense/DS4 BT battery (switches input mode)
     "beta_readers": False,          # opt-in: readers for the least certain protocols (see README)
     "razer_dongle_wake": False,     # opt-in: send Razer's own volatile activation frame (see reader-contract)
     "bluetooth_enabled": True,      # False: no Bluetooth scan at all

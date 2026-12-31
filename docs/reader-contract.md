@@ -18,7 +18,17 @@ Rules
 - Opens only the exact collection(s) the protocol needs (match vid, pid, usage page, usage, report lengths).
 - Sends only read/query commands from a module-level whitelist; building any other request raises
   `ValueError` (unit-tested). Never set configuration, never firmware/DFU commands.
-- The ONE explicit, opt-in exception (`razer_dongle_wake`, default off, `razer_odessa.py`): the Razer
+- Exceptions: the only cases that change a temporary mode of a device. None of them writes saved settings
+  or firmware. A new one must have its own switch or be a beta reader, and must be documented here and in
+  the README.
+  - DualSense over Bluetooth (`dualsense_bt_extended`, on by default, `dualsense.py`): reading feature
+    report 0x05 once per connection switches it to extended reports. Games that use DirectInput may not work
+    properly in that mode; turning the switch off and restarting the controller goes back.
+  - DualShock 4 over Bluetooth (beta, `sony.py`): the same with feature report 0x02, under the same switch.
+  - 8BitDo Pro 2, Pro 3, SN30 Pro and SF30 Pro over USB (beta, `eightbitdo.py`): reading feature report
+    0x06 switches its input reports until the session ends.
+  - Razer activation (`razer_dongle_wake`, opt-in, default off, `razer_odessa.py`), detailed below.
+- Razer activation: the Razer
   BlackShark V2 Pro 2.4 GHz dongle (`1532:0555`) only answers GETs after Razer's own `set_remote_mode`
   frame (`0x02/0xE1 = 1`) has been sent in the current USB session (normally by Synapse). When the user
   enables *Settings > Sources > Activate Razer dongles without Synapse* and the dongle gives no reply to

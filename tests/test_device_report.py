@@ -13,7 +13,8 @@ from taskbar_battery_widget.models import Device
 from tests import _wireless_helpers as helpers
 
 REAL_COLLECT_PAIRED = scanner._collect_paired
-CFG = {"wireless_enabled": True, "bluetooth_enabled": True, "beta_readers": False, "razer_dongle_wake": False}
+CFG = {"wireless_enabled": True, "bluetooth_enabled": True, "beta_readers": False, "razer_dongle_wake": False,
+       "dualsense_bt_extended": True}
 MAC = bytes.fromhex("a1b2c3d4e5f6")
 SERIAL = "SN9876543210XY"
 BT_GUID = "{00001124-0000-1000-8000-00805f9b34fb}"
@@ -154,6 +155,12 @@ def test_header_and_sources(monkeypatch):
     assert "Beta readers: on" in app
     assert section(text, "Paired Bluetooth devices") == "The Bluetooth source is off"
     assert section(text, "Listening").strip() == "Not requested"
+
+
+@pytest.mark.parametrize("enabled,word", [(True, "on"), (False, "off")])
+def test_playstation_extended_reports_line(enabled, word):
+    app = section(report(cfg=dict(CFG, dualsense_bt_extended=enabled)), "App")
+    assert f"PlayStation extended Bluetooth reports: {word}" in app
 
 
 def test_inventory_lines():

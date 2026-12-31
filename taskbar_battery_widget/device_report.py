@@ -429,6 +429,7 @@ def build_report(cfg, listen_too: bool = False, cancel: threading.Event | None =
              f"Source 2.4 GHz and USB: {_onoff(dongles)}",
              f"Source Bluetooth: {_onoff(bluetooth)}",
              f"Beta readers: {_onoff(beta)}",
+             f"PlayStation extended Bluetooth reports: {_onoff(cfg.get('dualsense_bt_extended'))}",
              f"Activate Razer dongles without Synapse: {_onoff(cfg.get('razer_dongle_wake'))}"]
 
     start = time.monotonic()

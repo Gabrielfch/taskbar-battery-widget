@@ -79,11 +79,19 @@ A *device report* (see [Compatibility](#compatibility)) is created only when you
 saved only where you choose and never sent by the app.
 
 ## Safety
-Device readers send only read/query commands from a fixed whitelist; they never change device settings or
-touch firmware. The only exception is opt-in and off by default: *Settings > Sources > Activate Razer dongles
-without Synapse* sends Razer's own activation command (the one Synapse sends; at most once per plug-in) to the
-BlackShark V2 Pro 2.4 GHz dongle; it is reported to reset when the dongle is unplugged (see
-[reader contract](docs/reader-contract.md)). Most readers are on by default but are not yet confirmed on real hardware (🟢). Beta readers
+Device readers send only read/query commands from a fixed whitelist. Three cases change a temporary mode of
+a device; none of them writes saved settings or firmware (see [reader contract](docs/reader-contract.md)):
+
+- **DualSense over Bluetooth** (on by default): one feature read switches it to extended reports, the only mode
+  that reports the battery. Games that use DirectInput may not work properly in that mode. Turn off
+  *Settings > Sources > PlayStation: battery over Bluetooth* and restart the controller to go back.
+- **With beta readers on**: a DualShock 4 over Bluetooth (same effect and same switch) and an 8BitDo Pro 2,
+  Pro 3, SN30 Pro or SF30 Pro over USB (feature report 0x06 switches its input reports until its session ends).
+- **Razer activation** (opt-in, off by default): *Settings > Sources > Activate Razer dongles without Synapse*
+  sends Razer's own activation command (the one Synapse sends; at most once per plug-in) to the BlackShark V2
+  Pro 2.4 GHz dongle; it is reported to reset when the dongle is unplugged.
+
+Most readers are on by default but are not yet confirmed on real hardware (🟢). Beta readers
 (🧪) are **disabled by default** and only run when you turn on *Settings > Sources > Beta readers* (see [Configuration](#configuration)).
 
 ## Features
@@ -117,7 +125,8 @@ BlackShark V2 Pro 2.4 GHz dongle; it is reported to reset when the dongle is unp
 - *Settings* (gear button) opens inside the panel and is navigated there: a back arrow returns to the previous
   page, pages open with a chevron, check boxes toggle in place and choice lists unfold below and stay open.
   Pages: *Sources* (*2.4 GHz and USB* — USB dongles and wired controllers — and *Bluetooth*, both on by
-  default, plus the opt-in *Activate Razer dongles without Synapse*), *Alerts*, *Logs*, *Start with Windows*, *Personalization*, *Tutorial* and *What's new*.
+  default, *PlayStation: battery over Bluetooth*, on by default, the opt-in
+  *Activate Razer dongles without Synapse* and *Beta readers*), *Alerts*, *Logs*, *Start with Windows*, *Personalization*, *Tutorial* and *What's new*.
 - Search settings: the field at the top of *Settings* finds any setting by its name, its options or its hint
   (accents optional, and a few English keywords such as "dark" or "autohide"). Each result shows where the
   setting lives; Enter or a click opens that page with the setting focused. Settings that don't apply right now
@@ -406,7 +415,8 @@ features *Unified Battery* (0x1004), *Battery Status* (0x1000), *Battery Voltage
 | Headsets G533, G535, G633 / G635 / G733 / G933 / G935, G PRO / PRO X (older) | 🟢 |
 | Headsets PRO X 2 LIGHTSPEED, PRO X 3 LIGHTSPEED, G522 LIGHTSPEED (Centurion protocol) | 🧪 |
 | Astro A50 Gen 5 | ✅ |
-| G930, Astro A50 Gen 4 and older Astro | ❌ |
+| G930, Astro A50 Gen 4 | ❌ not supported yet (a read-only battery query is published by other projects) |
+| Older Astro | ❌ |
 
 ### Razer
 | Device | Method | Status |
@@ -434,7 +444,8 @@ features *Unified Battery* (0x1004), *Battery Status* (0x1000), *Battery Voltage
 | Cloud Alpha Wireless (03F0:098D) | ✅ |
 | Cloud Alpha 2 Wireless (03F0:08BE) | 🟢 |
 | Cloud Flight 2 Wireless (03F0:0AC1) | ✅ |
-| Cloud III Wireless, Cloud Alpha S, Stinger | ❌ |
+| Cloud III Wireless, Cloud III S Wireless, Cloud Stinger 2 Wireless | ❌ not supported yet (a read-only battery query is published by other projects) |
+| Cloud Alpha S, Stinger | ❌ |
 
 ### SteelSeries (1038)
 | Device | Status |
@@ -466,7 +477,7 @@ features *Unified Battery* (0x1004), *Battery Status* (0x1000), *Battery Voltage
 | Device | Status |
 | --- | --- |
 | DualSense over USB (battery in 10 % steps + charging) | ✅ |
-| DualSense over Bluetooth (switched to extended reports once per connection) | 🟢 |
+| DualSense over Bluetooth (switched to extended reports once per connection; can be turned off, see [Safety](#safety)) | 🟢 |
 | DualSense Edge (USB / Bluetooth) | 🟢 |
 | DualShock 4 v1 / v2 and DS4 USB wireless adapter (USB) | 🟢 |
 | DualShock 4 v1 / v2 over Bluetooth | 🧪 |

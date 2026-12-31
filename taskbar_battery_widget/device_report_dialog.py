@@ -23,7 +23,8 @@ from .i18n import tr
 log = logging.getLogger(__name__)
 
 # the only settings the report reads: the worker thread gets a copy, never the live Config
-CFG_KEYS = ("wireless_enabled", "bluetooth_enabled", "beta_readers", "razer_dongle_wake")
+CFG_KEYS = ("wireless_enabled", "bluetooth_enabled", "beta_readers", "razer_dongle_wake",
+            "dualsense_bt_extended")
 
 
 class _Bridge(QObject):

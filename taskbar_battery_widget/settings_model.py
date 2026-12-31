@@ -327,6 +327,8 @@ def build_settings_model(cfg, cb: SettingsCallbacks) -> SettingsModel:
                    keywords=("devices", "bluetooth", "wireless", "dongle", "razer", "logitech"), children=[
         cfg_toggle("wireless_enabled", "wireless_devices"),
         cfg_toggle("bluetooth_enabled", "bluetooth_source"),
+        cfg_toggle("dualsense_bt_extended", "dualsense_bt_extended", "dualsense_bt_extended_tip",
+                   keywords=("playstation", "dualsense", "dualshock", "ps5", "ps4")),
         cfg_toggle("razer_dongle_wake", "razer_dongle_wake", "razer_dongle_wake_tip"),
         cfg_toggle("beta_readers", "beta_readers", "beta_readers_tip"),
     ])

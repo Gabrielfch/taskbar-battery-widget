@@ -9,7 +9,10 @@ Models
 - INZONE H5 (0x0EBF) / H9 II (0x0FA8): vendor HCI-over-HID on usage page 0xFF04; one GET of the
   battery event. INZONE Buds (0x0EC2): the dongle pushes a battery report, listened to passively.
 
-Only the battery GET request and feature report 0x02 can ever reach a device.
+Only the battery GET request and feature report 0x02 can ever reach a device. That feature read
+switches a Bluetooth DualShock 4 to extended reports until it is restarted, which can break
+DirectInput in games that do not use SDL; the setting `dualsense_bt_extended` (Settings > Sources,
+on by default) turns it off. The DualShock 4 Bluetooth reader also needs `beta_readers`.
 """
 from __future__ import annotations
 

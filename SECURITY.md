@@ -14,7 +14,7 @@ attach files containing personal data.
 
 ## What is relevant
 
-- Any command sent to a device that is not a read/query command from the reader whitelist.
+- Any command sent to a device that is not a read/query command from the reader whitelist (other than the mode-changing cases listed under *Safety* in the README).
 - Personal data in logs or stored files (MAC addresses, serial numbers, user names).
 - Unexpected network access. The app opens no network connection except the optional update check and the optional, loopback-only local API (127.0.0.1, off by default, read-only). The passive BLE advertisement listener of the beta earbuds reader is receive-only.
 - Problems in how the installer or the portable executable is built or distributed.

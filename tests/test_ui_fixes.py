@@ -249,7 +249,8 @@ def test_tray_settings_structure(qapp, tmp_path):
     assert kids == ["Fuentes de datos", "Alertas", "Registros", "Integraciones", "Iniciar con Windows", "Personalización",
                     "Superposición", "Tutorial", "Novedades"]
     pages = {c.id: c for c in root.children if hasattr(c, "title")}
-    assert [c.label() for c in pages["sources"].children] == ["2,4 GHz y USB", "Bluetooth", "Activar dongles Razer sin Synapse", "Lectores beta (dispositivos experimentales)"]
+    assert [c.label() for c in pages["sources"].children] == ["2,4 GHz y USB", "Bluetooth", "PlayStation: batería por Bluetooth",
+                                                               "Activar dongles Razer sin Synapse", "Lectores beta (dispositivos experimentales)"]
     alerts = pages["alerts"].children
     assert alerts[0].label() == "Notificaciones" and hasattr(alerts[2], "options")
     assert [c.label() for c in pages["logs"].children] == [
