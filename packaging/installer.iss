@@ -129,11 +129,11 @@ var
   V: String;
 begin
   if CurUninstallStep = usPostUninstall then
-    { only remove the Run value if it points at this installation }
-    if RegQueryStringValue(HKEY_CURRENT_USER, RunKey, 'TaskbarBatteryWidget', V) then
-      if Pos(Lowercase(ExpandConstant('{app}')), Lowercase(V)) > 0 then
-      begin
-        RegDeleteValue(HKEY_CURRENT_USER, RunKey, 'TaskbarBatteryWidget');
-        RegDeleteValue(HKEY_CURRENT_USER, ApprovedKey, 'TaskbarBatteryWidget');
-      end;
+    { keep both values if Run points at another copy; without a Run value the approval flag is a leftover }
+    if not RegQueryStringValue(HKEY_CURRENT_USER, RunKey, 'TaskbarBatteryWidget', V)
+       or (Pos(Lowercase(ExpandConstant('{app}')), Lowercase(V)) > 0) then
+    begin
+      RegDeleteValue(HKEY_CURRENT_USER, RunKey, 'TaskbarBatteryWidget');
+      RegDeleteValue(HKEY_CURRENT_USER, ApprovedKey, 'TaskbarBatteryWidget');
+    end;
 end;

@@ -53,6 +53,9 @@ def test_uninstaller_never_deletes_the_whole_folder():
     rules = [ln for ln in lines[lines.index("[UninstallDelete]"):lines.index("[Code]")] if ln.startswith("Type:")]
     assert rules == [r'Type: filesandordirs; Name: "{app}\_internal"', 'Type: dirifempty; Name: "{app}"',
                      r'Type: files; Name: "{autodesktop}\{#AppName}.lnk"; Check: DesktopIconExists']
+    # what only the overwritten log knew about
+    assert r"Result := FileExists(ExpandConstant('{autodesktop}\{#AppName}.lnk'));" in lines
+    assert "RegDeleteValue(HKEY_CURRENT_USER, ApprovedKey, 'TaskbarBatteryWidget');" in lines
 
 
 @pytest.mark.parametrize("v", ["1.2", "v1.2.3", "1.2.3-beta", "", "1.20.0\n", "\u0661.\u0662.\u0663"])
