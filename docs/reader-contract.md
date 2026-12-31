@@ -69,8 +69,8 @@ Rules
 
 ## Beta reader: LAMZU and Scyrox Compx mice (`lamzu.py`, `3554:F50F` / `F50D` / `F510` / `F5F6` / `F5F7`)
 - Experimental and off by default: registered by `wireless.py` only when beta readers are enabled. Issues #24
-  (LAMZU Maya on its cable) and #28 (Scyrox V6: cable `F5F6`, receiver `F5F7`). Not confirmed with this app
-  yet. Both brands keep the `lamzu:` id prefix.
+  (LAMZU Maya on its cable) and #28 (Scyrox V6: cable `F5F6`, receiver `F5F7`). Only the level through the
+  Scyrox receiver is confirmed on a real mouse. Both brands keep the `lamzu:` id prefix.
 - Collection: usage page `0xFF02`, usage `0x02`, input and output reports of 17 bytes.
 - The ONLY frame that can ever be sent is `08 04 00 ... 00 49`; `_send` raises `ValueError` for anything else
   (other commands on this channel write the mouse's flash).

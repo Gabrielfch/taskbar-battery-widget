@@ -439,7 +439,8 @@ features *Unified Battery* (0x1004), *Battery Status* (0x1000), *Battery Voltage
 | --- | --- |
 | Cloud Flight Wireless (0951:16C4) — battery estimated from voltage, charging detected | ✅ |
 | Cloud Flight Wireless, newer revision (0951:1723) | 🟢 |
-| Cloud II Wireless (HP 03F0:0696, 03F0:018B) | 🟢 |
+| Cloud II Wireless (HP 03F0:018B) — level and charging | ✅ |
+| Cloud II Wireless (HP 03F0:0696) | 🟢 |
 | Cloud II Wireless Kingston (0951:1718) | 🧪 |
 | Cloud Alpha Wireless (03F0:098D) | ✅ |
 | Cloud Alpha 2 Wireless (03F0:08BE) | 🟢 |
@@ -470,7 +471,7 @@ features *Unified Battery* (0x1004), *Battery Status* (0x1000), *Battery Voltage
 | Audeze Maxwell, Maxwell 2 (PC and Xbox dongles) | 🟢 |
 | Jabra Link 380, Jabra Link 390, Jabra Evolve2 65 Flex (USB) | 🟢 |
 | Lenovo Wireless VoIP headset | 🟢 |
-| MCHOSE X9, MCHOSE V9 Pro | 🟢 |
+| MCHOSE V9 Pro (battery % and charging), MCHOSE X9 (same protocol assumed) | 🟢 |
 | Plantronics / Poly BT600 (needs session commands), Roccat Elo 7.1 Air (no battery query) | ❌ |
 
 ### Sony
@@ -516,7 +517,7 @@ features *Unified Battery* (0x1004), *Battery Status* (0x1000), *Battery Voltage
 | Device | Status |
 | --- | --- |
 | Atlantis, Thorn and Maya — USB cable (`3554:F50F`), 1K receiver (`3554:F50D`) or 4K receiver (`3554:F510`) (battery % and charging, one read-only query; protocol taken from public documentation, not confirmed with this app yet) | 🧪 |
-| Scyrox V6 — USB cable (`3554:F5F6`) or "SCYROX 8K Dongle" (`3554:F5F7`) (battery % and charging, same read-only query; not confirmed with this app yet) | 🧪 |
+| Scyrox V6 — USB cable (`3554:F5F6`) or "SCYROX 8K Dongle" (`3554:F5F7`) (battery % and charging, same read-only query; the level through the dongle is confirmed on a real mouse, the cable and charging are not yet) | 🧪 |
 | Maya X and later models (other USB ids and another protocol) | ❌ |
 
 ### 8BitDo (2DC8)
@@ -607,6 +608,7 @@ Protocol facts come from public documentation; this is an independent implementa
 - [SDL](https://github.com/libsdl-org/SDL) (`SDL_hidapi_8bitdo.c`) and [8bitdo-ultimate2-linux](https://github.com/MiguelSanzBr/8bitdo-ultimate2-linux).
 - [qu1ncky/BatteryTray](https://github.com/qu1ncky/BatteryTray) (MIT): the battery query of the Compx 2.4 GHz keyboard receiver (`3554:FA09`).
 - [HeyOkay/HaloBattery](https://github.com/HeyOkay/HaloBattery) (GPL-3.0): used only as a reference for protocol notes (ATK NearLink mouse receiver `373B:1216`, 8BitDo Ultimate 3C+ dongle, Scyrox V6).
+- [aipno/mchose-linux](https://github.com/aipno/mchose-linux) (MIT): the charge states of the MCHOSE V9 Pro headset (`291D:385D`).
 - [lavandiI/lamzu-battery](https://github.com/lavandiI/lamzu-battery) (MIT): the battery query of the LAMZU Compx mice (`3554:F50F`).
 - [krisgfx9/Wireless-Device-Battery-Monitor](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor) (GPL-3.0-or-later): used only as a reference for protocol notes (MSI FORGE TKL W dongle, `0DB0:0CA0`).
 
