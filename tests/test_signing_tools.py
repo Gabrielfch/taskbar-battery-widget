@@ -181,7 +181,10 @@ class FakeGh:
             return ok()
         if cmd[1:3] == ["attestation", "verify"]:
             self.attested.append(Path(cmd[3]).name)
-            assert "--repo" in cmd
+            repo = cmd[cmd.index("--repo") + 1]
+            # built by the release workflow and for exactly this tag, not merely "somewhere in the repository"
+            assert cmd[cmd.index("--signer-workflow") + 1] == f"{repo}/.github/workflows/release.yml"
+            assert cmd[cmd.index("--source-ref") + 1] == f"refs/tags/{TAG}"
             if not self.attest_ok:
                 return subprocess.CompletedProcess(cmd, 1, "", "no attestations found")
             return ok()
@@ -319,7 +322,7 @@ def test_skip_attestation_skips_verification_with_warning(keyfile, monkeypatch, 
 
 
 def test_old_gh_aborts(keyfile, monkeypatch, capsys):
-    gh = FakeGh(version="2.48.9")
+    gh = FakeGh(version="2.67.9")
     monkeypatch.setattr(sign_release.subprocess, "run", gh)
     assert sign_release.main([TAG, "--key", str(keyfile)]) == 1
     assert "too old" in capsys.readouterr().err and gh.uploaded is None

@@ -2,7 +2,7 @@
 
     python tools/signing/sign_release.py vX.Y.Z [--key PATH] [--publish] [--skip-attestation]
 
-Needs the GitHub CLI `gh` >= 2.49 (for `gh attestation verify` and `gh api --slurp`), logged in with write
+Needs the GitHub CLI `gh` >= 2.68 (for `gh attestation verify --source-ref`), logged in with write
 access to the repository. Steps:
  0. check the gh version and that the public key derived from the private key is embedded in
     updater.PUBLIC_KEYS (otherwise installed apps would reject the signature: abort before uploading);
@@ -10,7 +10,8 @@ access to the repository. Steps:
     (`gh release download`; if gh cannot find the draft by tag, fall back to `gh api` on the releases list,
     which does include drafts, and download the assets by id);
  2. recompute the SHA-256 of the .exe files and check them against SHA256SUMS.txt (abort on mismatch);
- 3. `gh attestation verify` each .exe against the repository (build provenance); abort on failure unless
+ 3. `gh attestation verify` each .exe (build provenance): built by this repository's release workflow and
+    for exactly this tag, so an older or a side build under the new name is refused; abort on failure unless
     --skip-attestation is given (last resort only: you then trust the draft contents blindly);
  4. sign SHA256SUMS.txt with the private key and verify the signature with the derived public key;
  5. upload SHA256SUMS.txt.sig (`gh release upload --clobber`);
@@ -40,7 +41,8 @@ from taskbar_battery_widget import ed25519, updater  # noqa: E402
 _TAG_RE = re.compile(r"\Av(\d{1,4})\.(\d{1,4})\.(\d{1,4})\Z")
 _HEX_RE = re.compile(r"\A[0-9a-fA-F]{64}\Z")
 _GH_VERSION_RE = re.compile(r"gh version (\d+)\.(\d+)\.(\d+)")
-MIN_GH_VERSION = (2, 49, 0)
+MIN_GH_VERSION = (2, 68, 0)              # first one with `attestation verify --source-ref`
+RELEASE_WORKFLOW = ".github/workflows/release.yml"
 
 
 class SignError(Exception):
@@ -130,10 +132,12 @@ def download_assets(tag: str, repo: str, dest: Path, names: list[str]) -> None:
             raise SignError(f"{n} was not downloaded from the release")
 
 
-def verify_attestations(paths: list[Path], repo: str) -> None:
+def verify_attestations(paths: list[Path], repo: str, tag: str) -> None:
+    """Each file must come from the release workflow of ``repo`` running for ``tag``."""
     for p in paths:
         try:
-            gh("attestation", "verify", str(p), "--repo", repo)
+            gh("attestation", "verify", str(p), "--repo", repo,
+               "--signer-workflow", f"{repo}/{RELEASE_WORKFLOW}", "--source-ref", f"refs/tags/{tag}")
         except SignError as exc:
             raise SignError(f"build provenance attestation failed for {p.name}: {exc}") from exc
 
@@ -171,7 +175,7 @@ def sign_release(tag: str, key_path: Path, publish: bool = False, repo: str = up
         if skip_attestation:
             print("WARNING: --skip-attestation: build provenance NOT verified.", file=sys.stderr)
         else:
-            verify_attestations([tmpdir / n for n in exes], repo)
+            verify_attestations([tmpdir / n for n in exes], repo, tag)
 
         sig = ed25519.sign(seed, sums_bytes)
         if not ed25519.verify(pub, sums_bytes, sig):

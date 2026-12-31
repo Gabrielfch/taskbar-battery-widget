@@ -23,7 +23,7 @@ branches already merged into `main`.
    ```powershell
    .\.venv\Scripts\python tools\signing\sign_release.py vX.Y.Z --publish
    ```
-   Requires **GitHub CLI >= 2.49** (checked at start; `gh attestation verify` and `gh api --slurp`), logged in
+   Requires **GitHub CLI >= 2.68** (checked at start; `gh attestation verify --source-ref`), logged in
    with write access. The script:
    - aborts before touching anything if the public key derived from your private key is not in
      `PUBLIC_KEYS` (`taskbar_battery_widget/updater.py`);
@@ -31,7 +31,9 @@ branches already merged into `main`.
      falls back to `gh api repos/<owner>/<repo>/releases` (which lists drafts), locates it by `tag_name`
      and downloads the assets by id;
    - recomputes the SHA-256 of both exes and compares them with `SHA256SUMS.txt` (aborts on any difference);
-   - runs `gh attestation verify <exe> --repo <owner>/<repo>` for both exes and aborts if it fails
+   - runs `gh attestation verify <exe> --repo <owner>/<repo> --signer-workflow
+     <owner>/<repo>/.github/workflows/release.yml --source-ref refs/tags/vX.Y.Z` for both exes and aborts if
+     it fails: they must come from the release workflow and from exactly that tag
      (`--skip-attestation` bypasses this: last resort only, you would be trusting the draft blindly);
    - signs `SHA256SUMS.txt`, verifies the signature with the derived public key and uploads
      `SHA256SUMS.txt.sig`;

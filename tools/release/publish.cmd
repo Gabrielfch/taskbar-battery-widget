@@ -3,7 +3,7 @@ rem Publish a release from the maintainer's PC (see docs/release-notes/README.md
 rem Usage: tools\release\publish.cmd [X.Y.Z]   (default: __version__ from taskbar_battery_widget\__init__.py)
 rem Steps: update main, push tag vX.Y.Z, wait for the Release workflow, sign and publish the draft,
 rem then delete remote branches already merged into main.
-rem Needs: git, GitHub CLI (gh >= 2.49, logged in) and .venv with the signing key set up.
+rem Needs: git, GitHub CLI (gh >= 2.68, logged in) and .venv with the signing key set up.
 setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0..\.." || goto :fail
 
