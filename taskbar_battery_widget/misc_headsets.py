@@ -9,8 +9,10 @@ Roccat Elo 7.1 Air has no battery query at all, and the Plantronics BT600 needs 
 from __future__ import annotations
 
 import logging
+import statistics
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass
 
 from .models import Device
@@ -157,6 +159,7 @@ class Model:
     out_len: int
     feat_len: int          # 0 = not required
     reader: object
+    steady: bool = False   # the level alternates between steps: show it through SteadyLevel
 
 
 MODELS: dict[tuple[int, int], Model] = {
@@ -165,7 +168,7 @@ MODELS: dict[tuple[int, int], Model] = {
     (MCHOSE_VID, 0x6045): Model("mchose", "MCHOSE X9 Wireless", 0xFF90, 0x01,
                                 MCHOSE_LEN, MCHOSE_LEN, 0, _read_mchose),
     (MCHOSE_V9_VID, 0x385D): Model("mchose", "MCHOSE V9 Pro Wireless", 0xFF90, 0x01,
-                                   MCHOSE_LEN, MCHOSE_LEN, 0, _read_mchose),
+                                   MCHOSE_LEN, MCHOSE_LEN, 0, _read_mchose, steady=True),
 }
 
 
@@ -180,12 +183,74 @@ def _matches(i) -> Model | None:
     return m
 
 
+# ---------------------------------------------------------------- steady level (V9 Pro)
+# On battery the dongle of issue #30 kept alternating between two neighbouring steps (156 changes of 10 points in
+# 31 h), the lower one more often as the battery drained. The window counts readings, not time, so that silences
+# (headset off, PC asleep) do not leave a few minutes of readings deciding on their own.
+STEADY_WINDOW = 120             # readings: about an hour, at one every 30 s
+STEADY_FIRST = 10               # readings needed before the shown level may move
+STEADY_DOWN_SHARE = 0.75        # share of readings below the shown level that lowers it
+STEADY_GAP_S = 600.0            # after a silence this long, a jump of more than one step is shown at once
+STEADY_STEP = 10                # one step of the dongle, in percent
+
+
+class SteadyLevel:
+    """Level to show for a dongle that alternates between neighbouring steps."""
+
+    def __init__(self) -> None:
+        self._restart(None)
+
+    def _restart(self, level: int | None) -> None:
+        self.shown = level
+        self.primed = False         # the first STEADY_FIRST readings were looked at
+        self.settled = False        # a whole window was looked at
+        self.samples: deque[int] = deque(maxlen=STEADY_WINDOW)
+        self.last = 0.0
+
+    def update(self, level: int, charging: bool, now: float) -> int:
+        """Return the level to show for a raw reading taken at monotonic time `now`."""
+        if charging:
+            self._restart(None)
+            return level
+        if self.shown is None or (now - self.last > STEADY_GAP_S and abs(level - self.shown) > STEADY_STEP):
+            self._restart(level)
+        self.last = now
+        self.samples.append(level)
+        if len(self.samples) < STEADY_FIRST:
+            return self.shown
+        recent = list(self.samples)[-STEADY_FIRST:]
+        if min(recent) >= self.shown + 2 * STEADY_STEP:     # not the alternation: a charge the dongle did not report
+            self._restart(statistics.median_low(recent))
+            self.samples.extend(recent)
+            self.last = now
+        median = statistics.median_low(self.samples)
+        full = len(self.samples) == STEADY_WINDOW
+        if not self.primed:                                 # the first reading may have been the rare step
+            self.shown, self.primed = median, True
+        elif sum(lv < self.shown for lv in self.samples) >= STEADY_DOWN_SHARE * len(self.samples):
+            self.shown = median
+        elif full and not self.settled:                     # ... and so may most of the first ones
+            self.shown = max(self.shown, median)
+        elif min(self.samples) > self.shown:                # a whole window above it: a charge the app did not see
+            self.shown = median
+        self.settled = self.settled or full
+        return self.shown
+
+
+_steady: dict[tuple[int, int], SteadyLevel] = {}
+
+
 def _read_one(info, model: Model, deadline: float, cancel, handle_factory) -> Device | None:
     with handle_factory(info.path, in_len=info.in_len) as h:
         res = model.reader(h, deadline, cancel)
     if res is None:
         return None
     battery, charging, connected = res
+    if model.steady and connected and battery is not None:
+        raw = battery
+        filt = _steady.setdefault((info.vid, info.pid), SteadyLevel())
+        battery = filt.update(raw, charging, time.monotonic())
+        log.debug("steady level %04x:%04x raw=%s shown=%s", info.vid, info.pid, raw, battery)
     name = sanitize_name(getattr(info, "product", "") or "") or model.name
     return Device(id=f"{model.vendor}:{info.pid:04x}", name=name, kind="headset", battery=battery,
                   charging=charging, connected=connected, link="2.4ghz", source="hid")

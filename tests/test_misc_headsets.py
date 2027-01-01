@@ -1,3 +1,4 @@
+import random
 import sys
 import threading
 import time
@@ -13,6 +14,12 @@ from tests._fake_clock import install as _install_clock
 def fake_clock(monkeypatch):
     """Silent fake handles must not burn the real read budget: time advances instantly."""
     return _install_clock(monkeypatch, mh, sys.modules[__name__])
+
+
+@pytest.fixture(autouse=True)
+def clear_steady():
+    """Smoothing state is module-level; start every test from nothing."""
+    mh._steady.clear()
 
 
 class FakeHandle:
@@ -200,6 +207,94 @@ def test_mchose_silent_yields_nothing():
 
 def test_mchose_write_failure():
     assert run(FakeHandle(None, fail_write=True), [info(*X9)]) == []
+
+
+# ------------------------------------------------------------------ MCHOSE V9 steady level
+def feed(f, levels, start=0.0):
+    """One reading every 30 s; the levels shown."""
+    return [f.update(lv, False, start + i * 30.0) for i, lv in enumerate(levels)]
+
+
+@pytest.mark.parametrize("run_len", [1, 11, 20])
+def test_steady_alternation_holds_level(run_len):
+    """Issue 30: the dongle alternates between two steps for hours."""
+    shown = feed(mh.SteadyLevel(), [60 if (i // run_len) % 2 == 0 else 50 for i in range(12 * 120)])
+    assert len(set(shown[10:])) == 1
+
+
+def test_steady_discharge_with_noise_never_rises():
+    rng = random.Random(1)
+    real = [68 - 30 * i / 3600 for i in range(3600)]        # 68 -> 38 in 30 h
+    shown = feed(mh.SteadyLevel(), [int((r + rng.gauss(0, 3)) // 10 * 10) for r in real])
+    assert shown == sorted(shown, reverse=True)
+    assert all(abs(s - r) <= 10 for s, r in zip(shown, real))
+
+
+@pytest.mark.parametrize("low,want", [(89, 60), (90, 50)])
+def test_steady_lowers_when_three_quarters_are_below(low, want):
+    f = mh.SteadyLevel()
+    feed(f, [60] * 120)
+    assert feed(f, [50] * low, start=3600)[-1] == want
+
+
+def test_steady_first_reading_was_the_rare_step():
+    shown = feed(mh.SteadyLevel(), [50] + [60] * 20)
+    assert shown[:9] == [50] * 9 and set(shown[9:]) == {60}
+
+
+def test_steady_start_on_the_rare_step_is_corrected_after_a_window():
+    shown = feed(mh.SteadyLevel(), [50] * 12 + [60, 60, 60, 60, 50] * 60)
+    assert shown[118] == 50 and set(shown[119:]) == {60}
+
+
+def test_steady_silences_do_not_shorten_the_window():
+    """A few low readings after each silence must not lower the level (a headset switched on and off)."""
+    f = mh.SteadyLevel()
+    feed(f, [60] * 120)
+    for session in range(1, 4):
+        assert set(feed(f, [50] * 11 + [60] * 29, start=session * 7200.0)) == {60}
+
+
+@pytest.mark.parametrize("level,want", [(70, 70), (30, 30), (60, 50), (40, 50)])
+def test_steady_jump_after_a_silence(level, want):
+    f = mh.SteadyLevel()
+    feed(f, [50] * 20)
+    assert f.update(level, False, 600.0 + 1800) == want
+
+
+def test_steady_charging_passes_raw_and_restarts():
+    f = mh.SteadyLevel()
+    feed(f, [50] * 20)
+    assert [f.update(lv, True, 600.0 + lv) for lv in (70, 80)] == [70, 80]
+    assert f.update(60, False, 720.0) == 60                 # unplugged: starts again from this reading
+
+
+def test_steady_charge_without_charge_state():
+    """Firmwares that answer state 00 on the cable: two steps up are no alternation."""
+    f = mh.SteadyLevel()
+    feed(f, [30] * 120)
+    shown = feed(f, [40] * 30 + [50] * 30, start=3600)
+    assert set(shown[:39]) == {30} and set(shown[39:]) == {50}
+
+
+def test_steady_single_step_up_needs_a_whole_window():
+    f = mh.SteadyLevel()
+    feed(f, [50] * 120)
+    shown = feed(f, [60] * 120, start=3600)
+    assert set(shown[:-1]) == {50} and shown[-1] == 60
+
+
+def test_steady_v9_keeps_level_across_reads():
+    def level(*state):
+        return run(FakeHandle(lambda p: [mc_reply(*state)]), [info(*V9)])[0].battery
+    assert level(60, 2) == 60
+    assert level(50, 2) == 60
+    assert level(0, 0x1A) is None and list(mh._steady[V9[:2]].samples) == [60, 50]      # off: not a reading
+    assert level(50, 3) == 50
+
+
+def test_steady_x9_not_filtered():
+    assert [run(FakeHandle(lambda p, lv=lv: [mc_reply(lv, 2)]), [info(*X9)])[0].battery for lv in (60, 50)] == [60, 50]
 
 
 # ------------------------------------------------------------------ shared behaviour

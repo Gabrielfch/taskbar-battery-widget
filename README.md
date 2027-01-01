@@ -471,7 +471,7 @@ features *Unified Battery* (0x1004), *Battery Status* (0x1000), *Battery Voltage
 | Audeze Maxwell, Maxwell 2 (PC and Xbox dongles) | 🟢 |
 | Jabra Link 380, Jabra Link 390, Jabra Evolve2 65 Flex (USB) | 🟢 |
 | Lenovo Wireless VoIP headset | 🟢 |
-| MCHOSE V9 Pro (battery % and charging), MCHOSE X9 (same protocol assumed) | 🟢 |
+| MCHOSE V9 Pro (battery % and charging; the dongle can alternate between two 10 % steps, so the app shows a steadied level), MCHOSE X9 (same protocol assumed) | 🟢 |
 | Plantronics / Poly BT600 (needs session commands), Roccat Elo 7.1 Air (no battery query) | ❌ |
 
 ### Sony
