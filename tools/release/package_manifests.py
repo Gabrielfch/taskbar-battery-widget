@@ -27,7 +27,7 @@ from taskbar_battery_widget import updater  # noqa: E402  (embedded PUBLIC_KEYS 
 
 REPO = "Gabrielfch/taskbar-battery-widget"
 PACKAGE_ID = "Gabrielfch.TaskbarBatteryWidget"
-MANIFEST_VERSION = "1.9.0"
+MANIFEST_VERSION = "1.28.0"
 SETUP = "TaskbarBatteryWidget-Setup-{v}.exe"
 PORTABLE = "TaskbarBatteryWidget-portable-{v}.exe"
 SUMS_NAME = "SHA256SUMS.txt"

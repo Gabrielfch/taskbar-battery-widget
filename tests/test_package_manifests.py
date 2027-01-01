@@ -33,6 +33,8 @@ def test_write_all(tmp_path):
     for p in out:
         if p.suffix == ".yaml":
             assert "PackageVersion: 1.20.0" in p.read_text()
+            # winget-pkgs rejects old schemas: the header and the version must both be the current one
+            assert p.read_text().count("1.28.0") == 2 and "ManifestVersion: 1.28.0" in p.read_text()
     scoop = json.loads((tmp_path / "packaging/scoop/taskbar-battery-widget.json").read_text())
     arch = scoop["architecture"]["64bit"]
     assert scoop["version"] == "1.20.0" and arch["hash"].startswith("812fedbe")
