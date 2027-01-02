@@ -274,7 +274,41 @@ def test_steady_charge_without_charge_state():
     f = mh.SteadyLevel()
     feed(f, [30] * 120)
     shown = feed(f, [40] * 30 + [50] * 30, start=3600)
-    assert set(shown[:39]) == {30} and set(shown[39:]) == {50}
+    assert set(shown[:31]) == {30} and set(shown[31:]) == {50}
+
+
+@pytest.mark.parametrize("before", [1, 5, 9, 200])
+def test_steady_level_kept_by_the_dongle_after_a_charge(before):
+    """Issue 30: it stays at 60 after charging and jumps to 100 once the headset is switched off and on."""
+    f = mh.SteadyLevel()
+    f.update(60, True, 0.0)
+    shown = feed(f, [60] * before + [100] * 30, start=30.0)
+    assert set(shown[:before + 1]) == {60} and set(shown[before + 1:]) == {100}
+
+
+def test_steady_rise_shows_the_lower_of_the_two_readings():
+    f = mh.SteadyLevel()
+    feed(f, [50] * 120)
+    assert feed(f, [70, 100, 100], start=3600) == [50, 70, 100]
+
+
+def test_steady_false_rise_corrects_itself():
+    f = mh.SteadyLevel()
+    feed(f, [20] * 120)
+    shown = feed(f, [60, 60] + [20] * 10, start=3600)
+    assert shown[1] == 60 and set(shown[9:]) == {20}
+
+
+def test_steady_v9_jump_after_switching_off_and_on():
+    replies = [(60, 2), (60, 2), (0, 0x1A), (100, 2), (100, 2)]
+    shown = [run(FakeHandle(lambda p, r=r: [mc_reply(*r)]), [info(*V9)])[0].battery for r in replies]
+    assert shown == [60, 60, None, 60, 100]
+
+
+def test_steady_single_high_reading_is_ignored():
+    f = mh.SteadyLevel()
+    feed(f, [50] * 120)
+    assert set(feed(f, [100] + [50, 100] * 10 + [50] * 20, start=3600)) == {50}
 
 
 def test_steady_single_step_up_needs_a_whole_window():

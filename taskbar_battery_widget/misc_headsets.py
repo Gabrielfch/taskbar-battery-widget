@@ -188,8 +188,9 @@ def _matches(i) -> Model | None:
 # 31 h), the lower one more often as the battery drained. The window counts readings, not time, so that silences
 # (headset off, PC asleep) do not leave a few minutes of readings deciding on their own.
 STEADY_WINDOW = 120             # readings: about an hour, at one every 30 s
-STEADY_FIRST = 10               # readings needed before the shown level may move
+STEADY_FIRST = 10               # readings needed before a smaller change may be shown
 STEADY_DOWN_SHARE = 0.75        # share of readings below the shown level that lowers it
+STEADY_RISE = 2                 # readings in a row two steps above the shown level that raise it at once
 STEADY_GAP_S = 600.0            # after a silence this long, a jump of more than one step is shown at once
 STEADY_STEP = 10                # one step of the dongle, in percent
 
@@ -216,13 +217,15 @@ class SteadyLevel:
             self._restart(level)
         self.last = now
         self.samples.append(level)
-        if len(self.samples) < STEADY_FIRST:
-            return self.shown
-        recent = list(self.samples)[-STEADY_FIRST:]
-        if min(recent) >= self.shown + 2 * STEADY_STEP:     # not the alternation: a charge the dongle did not report
-            self._restart(statistics.median_low(recent))
+        # Two steps up are not the alternation but a charge: the dongle may keep the old level until the headset is
+        # switched off and on, and then jump (60 -> 100 in issue #30).
+        recent = list(self.samples)[-STEADY_RISE:]
+        if min(recent) >= self.shown + 2 * STEADY_STEP:
+            self._restart(min(recent))
             self.samples.extend(recent)
             self.last = now
+        if len(self.samples) < STEADY_FIRST:
+            return self.shown
         median = statistics.median_low(self.samples)
         full = len(self.samples) == STEADY_WINDOW
         if not self.primed:                                 # the first reading may have been the rare step
